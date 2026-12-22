@@ -84,8 +84,10 @@ export function direct(song, clock, seed = 1) {
   const track = []; const lay = (w, d, name, more = {}) => track.push({ w, d, name, v: name === 'corners' ? { sides: pick([4, 4, 6, 3]) } : {}, spread: pick([.4, .9, 1.4]), from: [(roll() - .5) * 1.6, (roll() - .5) * 1.1], ...more });
   lay(-99, .001, 'rings', { spread: 0 }); used.rings = 0; lastSort = 'ring'; lastName = 'rings';
   const slow = Math.max(1, secs(2.1));
+  // fine rings rush past too fast when you're travelling through them, so places you travel through are entered and left through other patterns
+  const moves = s => ['pipe', 'land', 'columns', 'ribbons', 'gates'].includes(s?.world), FINE = ['dart', 'whirl', 'pair', 'corners'];
   scenes.forEach((s, i) => {
-    const ahead = scenes[i + 1], flat = s.world === 'flat', hold = s.world === 'hold';
+    const ahead = scenes[i + 1], flat = s.world === 'flat', hold = s.world === 'hold', then = ahead?.world === 'hold' ? scenes[i + 2] : ahead, ok = moves(s) || moves(then) ? q => !FINE.includes(q) : () => true;
     s.k0 = secs(lerp(3.6, 2.7, s.e)); s.k1 = secs(ahead?.world === 'hold' ? 2.4 : lerp(3.4, 2.5, s.e));
     if (!flat && !hold) { const fit = Math.min(1, .92 * (s.w1 - s.w0) / (s.k0 + s.k1)); s.k0 *= fit; s.k1 *= fit; }   // a short one still gets both its ways, in and out
     const inside = (a, b) => Math.round((s.w0 + a * (s.w1 - s.w0)) / per) * per;
@@ -93,13 +95,13 @@ export function direct(song, clock, seed = 1) {
       // changes every couple of bars, the last one into whatever the next place opens with; it dives if there's time and nothing big is coming
       s.dive = !!ahead && !ahead.big && !['ghost', 'living', 'hold', 'flat', 'endless', 'pins'].includes(ahead.world) && s.len > 8 && i > 0; const dive = s.dive ? Math.round(secs(4.4)) : 0;
       const n = Math.max(1, Math.round((s.len - dive * beatS - 1.5) / 4.4)), step = Math.max(per, Math.round((s.w1 - s.w0 - dive) / (n + (dive ? 0 : 1)) / per) * per);
-      for (let j = 1; j <= n; j++) { const w = s.w0 + j * step - (dive ? Math.min(step - per, per) : 0); if (w > s.w1 - dive - slow * .7 && j > 1) break; lay(w - slow * .5, slow, flatPick(s.e, dive && j === n ? q => DOORS.includes(q) : undefined)); }
+      for (let j = 1; j <= n; j++) { const w = s.w0 + j * step - (dive ? Math.min(step - per, per) : 0); if (w > s.w1 - dive - slow * .7 && j > 1) break; lay(w - slow * .5, slow, flatPick(s.e, j < n ? undefined : dive ? q => DOORS.includes(q) : ok)); }
       if (dive) { if (!DOORS.includes(track[track.length - 1].name)) track[track.length - 1].name = 'checks'; s.diveAt = s.w1 - dive; }
     } else if (hold) { /* what it locked into is what it holds */ }
-    else if (s.world === 'living') { lay(s.w0, .001, 'living'); lay(s.w1 - .001, .001, flatPick(s.e)); }
+    else if (s.world === 'living') { lay(s.w0, .001, 'living'); lay(s.w1 - .001, .001, flatPick(s.e, ok)); }
     else if (s.world === 'endless') { lay(s.w0, .001, 'nest'); lay(s.w1 - .001, .001, flatPick(s.e)); }
-    else if (s.world === 'ghost') lay((s.w0 + s.w1) / 2, .001, flatPick(s.e));
-    else lay((s.w0 + Math.max(s.w0 + s.k0, s.w1 - s.k1)) / 2, .001, i === scenes.length - 1 ? pick(['checks', 'dart']) : flatPick(s.e, ahead?.world === 'hold' ? q => ['checks', 'rings', 'dart', 'spiral', 'corners', 'whirl', 'pair', 'waves', 'garden', 'chevrons'].includes(q) : undefined));
+    else if (s.world === 'ghost') lay((s.w0 + s.w1) / 2, .001, flatPick(s.e, ok));
+    else lay((s.w0 + Math.max(s.w0 + s.k0, s.w1 - s.k1)) / 2, .001, i === scenes.length - 1 ? pick(['checks', moves(s) ? 'rings' : 'dart']) : flatPick(s.e, ahead?.world === 'hold' ? q => ['checks', 'rings', 'dart', 'spiral', 'corners', 'whirl', 'pair', 'waves', 'garden', 'chevrons'].includes(q) && ok(q) : ok));
     // its own changes, on bars: one or two, spread through the part of it you see
     const a = s.w0 + s.k0 * .8, b = s.w1 - s.k1 * .8, on = q => Math.max(a, Math.round(lerp(a, b, q) / per) * per); s.turns = b - a > secs(7.5) ? [on(.3), on(.68)] : [on(.35), on(.55)]; s.slow = Math.max(1, secs(2.2));
     s.r = [roll(), roll(), roll(), roll()];

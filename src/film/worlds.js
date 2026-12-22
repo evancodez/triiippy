@@ -50,7 +50,7 @@ export const worlds = {
     return {
       cam: { eye: [Math.sin(az) * d, h, Math.cos(az) * d], at: [0, v.aim ?? 0, 0], fov: v.fov ?? 58, roll: (v.roll ?? .1) * sway(c.t, 5) },
       items: [
-        { form: 'block', count: n * n, use: 1, flip: 1, G: { 0: [n, n, 1, v.gap ?? 1], 1: [(v.wave ?? 2) * lerp(1, v.wave2 ?? 1, T(0)), (v.bass ?? 1.2) * m.slow, v.rough ?? 0, v.k ?? .75], 2: [c.w * TAU * (v.speed ?? .5) / c.n, .16, 0, 0], 3: [v.steps ? 0 : gx, 0, v.rings ? 1 : 0, 0], 4: [(v.spec ?? 0), .05], 5: [m.cross * 4, (m.pitch - .5) * 5, 2, (v.body ?? 2.6) * m.on], 6: [-m.cross * 4, (.5 - m.reply) * 5, 1.6, 1.8 * m.replyOn], 7: [lerp(v.steps ?? 0, v.steps2 ?? v.steps ?? 0, T(1)), lerp(.25, 1, grow), -(v.drop ?? 3), 1] },
+        { form: 'block', count: n * n, use: 1, flip: 1, G: { 0: [n, n, 1, v.gap ?? 1], 1: [(v.wave ?? 2) * lerp(1, v.wave2 ?? 1, T(0)), (v.bass ?? 1.2) * m.slow, v.rough ?? 0, v.k ?? .75], 2: [c.w * TAU * (v.speed ?? .5) / c.n, .16, 0, 0], 3: [v.steps ? 0 : gx, 0, v.rings ? 1 : 0, 0], 4: [(v.spec ?? 0), .05], 5: [m.cross * 4, (m.calm * .65 + m.pitch * .35 - .5) * 5, 2, (v.body ?? 2.6) * m.on], 6: [-m.cross * 4, (.5 - m.reply) * 5, 1.6, 1.8 * m.replyOn], 7: [lerp(v.steps ?? 0, v.steps2 ?? v.steps ?? 0, T(1)), lerp(.25, 1, grow), -(v.drop ?? 3), 1] },
           paint: WHITE, back: { kind: 'stripes', sv: v.floors ?? 2, rim: -.25, ...v.sides } },            // every pillar's sides are the opposite of its top
         { form: 'sky', polar: true, around: 16, axis: [0, 1, 0], paint: { kind: 'stripes', rot: QUARTER } },
       ],
@@ -91,7 +91,7 @@ export const worlds = {
     const { m, v, T, u } = c, n = v.count ?? 5, G = {}, az = (v.orbit ?? 1.2) * (u - .5) + .1 * sway(c.t, 1), D = v.d ?? 5.2;
     for (let i = 0; i < n; i++) {
       const a = i * TAU / Math.max(1, n - 1) + c.w * (v.go ?? .22) + m.turn * .08, R = (v.ring ?? 2.7) * lerp(.55, 1, smooth(0, 3, c.b)), beat = i % 2 ? m.pulse : m.low * .6;
-      G[i] = i ? [Math.cos(a) * R, Math.sin(a) * R * (v.flat ?? .55), Math.sin(a) * R * .8, (v.small ?? .62) * (1 + .16 * beat)] : [m.cross * .5 * m.on, (m.pitch - .5) * 1.1 * m.on, 0, (v.big ?? 1.5) * (1 + .1 * m.pulse + .12 * m.on)];
+      G[i] = i ? [Math.cos(a) * R, Math.sin(a) * R * (v.flat ?? .55), Math.sin(a) * R * .8, (v.small ?? .62) * (1 + .16 * beat)] : [m.cross * .3, (m.calm - .5) * .9, 0, (v.big ?? 1.5) * (1 + .07 * m.pulse + .1 * m.slow)];
       G[8 + i] = mul(quat([.3 + i * .4, 1, .2 - i * .3], (c.w - c.w0) * (.5 + .13 * i) * (i % 2 ? -1 : 1)), quat([1, .3 * i, 0], .6 + i));
     }
     const dolly = lerp(D, v.d2 ?? D, ease(u));

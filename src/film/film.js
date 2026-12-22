@@ -21,10 +21,11 @@ export function filmOf(song, seed = 1, clock = clockOf(song)) {
 
   // ---- the flat sheet ----
   const lookAt = (q, w, m) => { const l = looks[q.name]({ t: m.t, w, m, v: q.v, s: w - q.w }); if (l.around && !l.paint.kind) l.paint.kind = 'stripes'; return l; };
-  function sheet(m, w = m.walk) {
+  function sheet(m, fw = m.walk) {                                         // fw: where its own flow has got to, if that isn't where the song is
+    const w = m.walk;
     let i = 0; while (i + 1 < track.length && w >= track[i + 1].w) i++;
     const q = track[i], before = track[i - 1], mix = before ? ease((w - q.w) / q.d) : 1;
-    const f = mix < 1 ? { a: lookAt(before, w, m), b: lookAt(q, w, m), mix, spread: q.spread, from: q.from } : { a: lookAt(q, w, m), mix: 0 }; f.now = q;
+    const f = mix < 1 ? { a: lookAt(before, fw, m), b: lookAt(q, fw, m), mix, spread: q.spread, from: q.from } : { a: lookAt(q, fw, m), mix: 0 }; f.now = q;
     // the voice, and what answers it, as somebody swimming under the sheet
     const x = m.cross * m.aspect * .66, y = (m.pitch - .5) * 1.15; f.voice = [x, y, .55, .62 * m.on]; f.answer = [-x, (m.reply - .5) * 1.15, .45, .5 * m.replyOn];
     // held breath: the lines double and wind up, and all of it lets go as the next thing lands
@@ -50,7 +51,9 @@ export function filmOf(song, seed = 1, clock = clockOf(song)) {
   const base = m => ({ t: m.t, walk: m.walk, aspect: m.aspect, h: m.h, px: m.h / 1080, tableW: clock.table.length / 16, beats: clock.beats, loud: m.loud, voice: { pitch: m.calm, on: m.on } });
   // a whole scene with whatever flatness it has at this moment
   function shoot(s, m, { early = false } = {}) {
-    const w = m.walk, scene = place(s, w, m.t, m), f = sheet(m), since = w - s.w0, left = s.w1 - w, next = scenes[s.i + 1];
+    // on the move, the road brings the pattern past already: its own flow all but stops, or the two add up to a flicker
+    const w = m.walk, scene = place(s, w, m.t, m), since = w - s.w0, left = s.w1 - w, by = left < s.k1 ? s.w1 : s.w0,
+      f = sheet(m, rolling(scene) ? by + (w - by) * .25 : w), next = scenes[s.i + 1];
     let k = 0;
     if (!s.dived && since < s.k0) { const stay = rolling(scene) ? 0 : .12; k = 1 - clamp((since - s.k0 * stay) / (s.k0 * (rolling(scene) ? .8 : 1 - stay))); f.cam = pose(s, s.w0, w, m); }
     if (left < s.k1) { const stay = rolling(scene) ? .08 : .3; k = clamp(1 - (left - s.k1 * stay) / (s.k1 * (1 - stay))); f.cam = pose(s, s.w1, w, m); }
