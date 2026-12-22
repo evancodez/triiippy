@@ -148,14 +148,8 @@ export class Renderer {
     this.windowTex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, this.windowTex); gl.texStorage2D(gl.TEXTURE_2D, Math.floor(Math.log2(Math.max(w, h))) + 1, gl.RG8, w, h);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR); for (const k of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, k, gl.MIRRORED_REPEAT);
     this.windowFb ||= gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, this.windowFb); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, this.windowTex, 0);
-    // and a small one, for a world that's only going to be read a pin at a time
-    const sw = Math.max(2, Math.round(SMALL * w / h)); for (const x of [this.smallColor, this.smallDepth]) if (x) gl.deleteRenderbuffer(x); if (this.smallTex) gl.deleteTexture(this.smallTex);
-    const rs = f => { const r = gl.createRenderbuffer(); gl.bindRenderbuffer(gl.RENDERBUFFER, r); gl.renderbufferStorageMultisample(gl.RENDERBUFFER, 4, f, sw, SMALL); return r; };
-    this.smallColor = rs(gl.RG8); this.smallDepth = rs(gl.DEPTH_COMPONENT24); this.smallMs ||= gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, this.smallMs);
-    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, this.smallColor); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, this.smallDepth);
-    this.smallTex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, this.smallTex); gl.texStorage2D(gl.TEXTURE_2D, 7, gl.RG8, sw, SMALL);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR); for (const k of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, k, gl.CLAMP_TO_EDGE);
-    this.smallFb ||= gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, this.smallFb); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, this.smallTex, 0); this.smallW = sw;
+    // and two smaller ones: for a world that's only read a pin at a time, and for one seen through a door that's still far off
+    this.small = this.target(this.small, Math.max(2, Math.round(SMALL * w / h)), SMALL); this.half = this.target(this.half, Math.max(2, w >> 1), Math.max(2, h >> 1));
     // the last few frames, for colour
     if (this.pastTex) gl.deleteTexture(this.pastTex);
     this.pastTex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.pastTex); gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 1, gl.R8, w, h, HISTORY);
@@ -163,6 +157,15 @@ export class Renderer {
     this.pastFb ||= Array.from({ length: HISTORY }, () => gl.createFramebuffer());
     this.pastFb.forEach((f, i) => { gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, this.pastTex, 0, i); });
     this.past = [];
+  }
+  target(old, w, h) {
+    const gl = this.gl, o = old || { ms: gl.createFramebuffer(), fb: gl.createFramebuffer() }; if (old) { gl.deleteRenderbuffer(o.color); gl.deleteRenderbuffer(o.depth); gl.deleteTexture(o.tex); }
+    const rb = f => { const r = gl.createRenderbuffer(); gl.bindRenderbuffer(gl.RENDERBUFFER, r); gl.renderbufferStorageMultisample(gl.RENDERBUFFER, 4, f, w, h); return r; };
+    o.w = w; o.h = h; o.color = rb(gl.RG8); o.depth = rb(gl.DEPTH_COMPONENT24); gl.bindFramebuffer(gl.FRAMEBUFFER, o.ms);
+    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, o.color); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, o.depth);
+    o.tex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, o.tex); gl.texStorage2D(gl.TEXTURE_2D, Math.floor(Math.log2(Math.max(w, h))) + 1, gl.RG8, w, h);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR); for (const k of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, k, gl.MIRRORED_REPEAT);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, o.fb); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, o.tex, 0); return o;
   }
   setSong(film) {
     const gl = this.gl; this.film = film;
@@ -173,7 +176,7 @@ export class Renderer {
   share(S) { const gl = this.gl; gl.bindBuffer(gl.UNIFORM_BUFFER, this.ubo); gl.bufferSubData(gl.UNIFORM_BUFFER, 0, S); }
   // One picture, resolved into `into`. pic: { S, vp, projector, items: [{ form, grid, count, G, P, X, Y }], ghost }
   world(pic, into, seen = this.windowTex) {
-    const gl = this.gl, m = [176, 177, 208, 209].some(i => pic.S[i] === KIND.living || pic.S[i] === KIND.nest) ? this.programs.all : this.programs.mesh, small = into === this.smallFb, ms = small ? this.smallMs : this.ms, w = small ? this.smallW : this.w, h = small ? SMALL : this.h;
+    const gl = this.gl, m = [176, 177, 208, 209].some(i => pic.S[i] === KIND.living || pic.S[i] === KIND.nest) ? this.programs.all : this.programs.mesh, { ms, w, h } = into === this.small.fb ? this.small : into === this.half.fb ? this.half : this;
     this.share(pic.S);
     gl.bindFramebuffer(gl.FRAMEBUFFER, ms); gl.viewport(0, 0, w, h);
     gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.depthMask(true); gl.disable(gl.CULL_FACE); gl.disable(gl.BLEND);
@@ -218,7 +221,7 @@ export class Renderer {
   pictures(frame) {
     const gl = this.gl;
     if (frame.grow) this.grow((frame.growOf || frame.main).S, frame.grow);
-    const [fb, seen] = frame.small ? [this.smallFb, this.smallTex] : [this.windowFb, this.windowTex];
+    const to = frame.small ? this.small : frame.half ? this.half : null, fb = to?.fb ?? this.windowFb, seen = to?.tex ?? this.windowTex;
     if (frame.window) { this.world(frame.window, fb); if (!frame.main.ghost) { this.bind(4, seen); gl.generateMipmap(gl.TEXTURE_2D); } }
     this.world(frame.main, this.fb, seen);
   }

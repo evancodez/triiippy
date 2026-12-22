@@ -82,6 +82,9 @@ export function filmOf(song, seed = 1, clock = clockOf(song)) {
     return { scene: flatScene(g), keep: i };
   }
 
+  // the next place, seen through a door that takes up so much of the picture. Until that's half of it, half the size is as sharp as it can look
+  const seen = (o, scene, now, much) => { o.half = much < .48; o.window = picture(scene, o.half ? { ...now, h: now.h / 2, px: now.px / 2 } : now); };
+
   function frame(t, view, look = {}) {
     const m = { ...clock.now(clamp(t, 0, song.duration)), t, aspect: view.w / view.h, h: view.h, look: look.turn }, w = m.walk, now = base(m), o = { t, w };
     const s = scenes.find((s, i) => w < s.w1 || i === scenes.length - 1);
@@ -92,14 +95,14 @@ export function filmOf(song, seed = 1, clock = clockOf(song)) {
       let f = sheet(m), scene;
       if (s.dive && w > s.diveAt) {
         const next = scenes[s.i + 1]; f = through(f, ease((w - s.diveAt) / (s.w1 - s.diveAt)) , m.aspect); scene = flatScene(f);
-        const inner = shoot(next, m, { early: true }); inner.flat.k = 0; o.window = picture(inner, now);
+        const inner = shoot(next, m, { early: true }); inner.flat.k = 0; seen(o, inner, now, f.door.h / (m.aspect * f.door.scale) / f.a.zoom);
       }
       o.main = picture(scene || flatScene(f), now);
     } else if (s.world === 'endless') {
       // into the middle square, which holds the board, into its middle square, and so on, until the one that holds the next place
       const next = scenes[s.i + 1], i = track.findIndex(q => q.name === 'nest' && q.w >= s.w0 - .01), d = secs(2), since = w - s.w0, x = clamp((since - d * .5) / (s.w1 - s.w0 - d * .5)), n = Math.max(1, Math.round((s.len - 2) / 4)), sc = 1.002, M = 5, z0 = .245 * M / m.aspect, total = n + Math.log(z0 * m.aspect * sc / .25) / Math.log(M);
       const g = total * (x < .2 ? x * x / .4 : x > .8 ? .8 - (1 - x) * (1 - x) / .4 : x - .1) / .8, level = Math.min(n, Math.floor(g)), f = sheet(m), l = { x: .5, y: .5, turn: .35 * Math.sin(g * 1.3) * smooth(1, .75, x), zoom: z0 * M ** -(g - level), paint: { kind: 'nest', a: smooth(0, .9, since / d), b: M } };
-      const mix = ease(since / d), inner = shoot(next, m, { early: true }); inner.flat.k = 0; if (x > .4) o.window = picture(inner, now);
+      const mix = ease(since / d), inner = shoot(next, m, { early: true }); inner.flat.k = 0; if (x > .4) seen(o, inner, now, M ** (g - total));
       o.main = picture(flatScene({ ...f, a: mix < 1 ? lookAt(track[i - 1], w, m) : l, b: mix < 1 ? l : undefined, mix, spread: .6, from: [0, 0], door: o.window && mix >= 1 ? { nest: n - level, scale: sc } : undefined, voice: x > .8 ? undefined : f.voice, answer: x > .8 ? undefined : f.answer }), now);
     } else if (s.world === 'living') {
       const f = sheet(m), i = track.findIndex(q => q.name === 'living' && q.w >= s.w0 - .01), A = track[i - 1], B = track[i + 1], since = w - s.w0, left = s.w1 - w, d = secs(2.6), h = (s.w0 + s.w1) / 2;
