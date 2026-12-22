@@ -35,7 +35,7 @@ export function filmOf(song, seed = 1) {
   // ---- places ----
   const u = (s, w) => { const x = clamp((w - s.w0) / (s.w1 - s.w0)); return lerp(x, 1 - (1 - x) * (1 - x), .45); };
   function place(s, w, t, m) {
-    const c = { t, w, w0: s.w0, u: u(s, w), b: w - s.w0, m, v: s.v || {}, e: s.e, T: k => ease((w - s.turns[k]) / s.slow), r: k => s.r[k % 4], later: clock.now(t + .55), ghostTurn: 0 };
+    const c = { t, w, w0: s.w0, u: u(s, w), b: w - s.w0, m, v: s.v || {}, e: s.e, n: plan.beatS < 1.2 ? 2 : 1, T: k => ease((w - s.turns[k]) / s.slow), r: k => s.r[k % 4], later: clock.now(t + .55), soon: clock.now(t + .28), ghostTurn: 0 };
     return worlds[s.world](c);
   }
   // the camera as it stands at beat W, seen from beat w: where a flat picture has to be painted from
@@ -46,13 +46,13 @@ export function filmOf(song, seed = 1) {
     const a = road(W, ...p.road), b = road(w, ...p.road), d = [a[0] - b[0], a[1] - b[1], (w - W) * p.L], mv = v => [v[0] + d[0], v[1] + d[1], v[2] + d[2]];
     return { ...p.cam, eye: mv(p.cam.eye), at: p.cam.at && mv(p.cam.at) };
   }
-  const base = m => ({ t: m.t, walk: m.walk, aspect: m.aspect, h: m.h, px: m.h / 1080, tableW: clock.table.length / 16, beats: clock.beats, loud: m.loud, voice: { pitch: m.pitch, on: m.on } });
+  const base = m => ({ t: m.t, walk: m.walk, aspect: m.aspect, h: m.h, px: m.h / 1080, tableW: clock.table.length / 16, beats: clock.beats, loud: m.loud, voice: { pitch: m.calm, on: m.on } });
   // a whole scene with whatever flatness it has at this moment
   function shoot(s, m, { early = false } = {}) {
     const w = m.walk, scene = place(s, w, m.t, m), f = sheet(m), since = w - s.w0, left = s.w1 - w, next = scenes[s.i + 1];
     let k = 0;
-    if (!s.dived && since < s.k0) { const stay = rolling(scene) ? 0 : .12; k = 1 - clamp((since - s.k0 * stay) / (s.k0 * (rolling(scene) ? .8 : 1 - stay))); f.cam = pose(s, s.w0, w, m); f.leaving = 1; }
-    if (left < s.k1) { k = clamp(1 - (left - s.k1 * .3) / (s.k1 * .7)); f.cam = pose(s, s.w1, w, m); f.leaving = 0; }
+    if (!s.dived && since < s.k0) { const stay = rolling(scene) ? 0 : .12; k = 1 - clamp((since - s.k0 * stay) / (s.k0 * (rolling(scene) ? .8 : 1 - stay))); f.cam = pose(s, s.w0, w, m); }
+    if (left < s.k1) { const stay = rolling(scene) ? .08 : .3; k = clamp(1 - (left - s.k1 * stay) / (s.k1 * (1 - stay))); f.cam = pose(s, s.w1, w, m); }
     scene.flat = { ...f, k: early ? 0 : k }; return scene;
   }
   // flying into a door, or backing out of one. go: 0 the pattern as it is, 1 the door fills the picture
@@ -95,9 +95,9 @@ export function filmOf(song, seed = 1) {
       const scene = { ...flatScene(flat), grow: [.0009 + .0012 * m.slow, .0009 * Math.sin(t * .2), lerp(25, 16, m.slow), .2], pull: [pull, .55 * Math.sin(w * .2), 0, .05 * m.on] };
       flat.voice = [...f.voice]; o.main = picture(scene, now); o.living = { key: s.i, S: o.main.S };
     } else if (s.world === 'ghost') {
-      const since = w - s.w0, left = s.w1 - w, d = secs(2.8), near = Math.min(since, left) / d, first = since < (s.w1 - s.w0) / 2;
+      const since = w - s.w0, left = s.w1 - w, d = secs(2.8), near = Math.min(since, left) / d;
       const f = sheet(m), c = { t, w, w0: s.w0, u: u(s, w), b: since, m, v: { shapes: [0, 1, 2, 1][Math.floor(s.r[0] * 4)] === 0 ? [0, 1] : s.r[0] > .6 ? [1, 2] : [2, 0], ...s.v }, T: k => ease((w - s.turns[k]) / (s.slow * 1.5)), ghostTurn: m.sung * 1.15, static: smooth(0, .4, near), showing: 1 - smooth(.35, 1, near) };
-      o.window = picture(flatScene(f), now); o.main = picture(worlds.ghost(c), now); void first;
+      o.window = picture(flatScene(f), now); o.main = picture({ ...worlds.ghost(c), flat: { k: 1, a: { paint: { kind: 'solid' } } } }, now);
     } else {
       s.dived = !!scenes[s.i - 1]?.dive; o.main = picture(shoot(s, m), now);
     }

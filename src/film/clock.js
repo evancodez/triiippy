@@ -19,6 +19,8 @@ export function clockOf(song) {
   const pitch = box(soften(tr(t => clamp((look(L.tune, t * P) - lo) / (hi - lo), -.1, 1.1)), .09, .09), 5), on = soften(box(tr(t => look(L.on, t * P)), 6), .06, .025);
   const reply = box(soften(tr(t => clamp((look(L.reply, t * P) - lo) / (hi - lo), -.1, 1.1)), .07, .07), 6), replyOn = soften(tr(t => look(L.replyOn, t * P) * (1 - .75 * look(L.on, t * P))), .04, .02);
 
+  const wide = box(slow, 120), line = box(pitch, 26), answer = box(reply, 30), calm = box(pitch, 48);                                              // the tune's shape without its flutter: what a camera follows
+
   // strides: deeper where the drums are
   const walk = new Float32Array(n); { let k = 0;
     const deep = song.strong.map((s, i) => clamp(.16 + .55 * song.drums * clamp(look(c.slow, s.t * F)) + .35 * clamp((song.strong[i].v || 0) * .6), 0, .72)), even = deep.map((_, i) => { let s = 0, w = 0; for (let j = -3; j <= 3; j++) if (deep[i + j] !== undefined) { s += deep[i + j]; w++; } return s / w; });
@@ -35,7 +37,7 @@ export function clockOf(song) {
   const build = new Float32Array(n); song.builds.forEach(b => { for (let i = Math.floor(b.t0 * HZ); i < b.t1 * HZ && i < n; i++) build[i] = Math.max(build[i], ((i / HZ - b.t0) / (b.t1 - b.t0)) * b.size); });
   const after = new Float32Array(n).fill(9); song.arrivals.forEach(a => { for (let i = Math.floor(a.t * HZ); i < n && i < (a.t + 9) * HZ; i++) after[i] = i / HZ - a.t; });
   // chords: how far from home, and a turn that moves a step whenever the chord does
-  const far = new Float32Array(n), turn = new Float32Array(n); { const step = song.harmony.map((h, i) => { if (!i) return 0; let k = ((h.root - song.harmony[i - 1].root) * 7 % 12 + 12) % 12; if (k > 6) k -= 12; return clamp(k, -3, 3) || .5; }); let acc = 0; const target = new Float32Array(n); song.harmony.forEach((h, i) => { acc += step[i]; const b = song.harmony[i + 1]?.t ?? 1e9; for (let j = Math.max(0, Math.floor(h.t * HZ)); j < n && j < b * HZ; j++) { far[j] = h.far; target[j] = acc; } }); for (let j = 1; j < n; j++) if (!target[j] && j / HZ < (song.harmony[0]?.t ?? 0)) target[j] = 0; turn.set(box(target, 34)); }
+  const far = new Float32Array(n), turn = new Float32Array(n); { const step = song.harmony.map((h, i) => { if (!i) return 0; let k = ((h.root - song.harmony[i - 1].root) * 7 % 12 + 12) % 12; if (k > 6) k -= 12; return clamp(k, -3, 3) || .5; }); let acc = 0; const target = new Float32Array(n); song.harmony.forEach((h, i) => { acc += step[i]; const b = song.harmony[i + 1]?.t ?? 1e9; for (let j = Math.max(0, Math.floor(h.t * HZ)); j < n && j < b * HZ; j++) { far[j] = h.far; target[j] = acc; } }); for (let j = 1; j < n; j++) if (!target[j] && j / HZ < (song.harmony[0]?.t ?? 0)) target[j] = 0; turn.set(box(target, 60)); }
   const farS = box(far, 60);
 
   // the tune crosses the picture as a line of music does: out with one phrase, back with the next
@@ -50,12 +52,12 @@ export function clockOf(song) {
   const beats = Math.ceil(walk[n - 1]) + 2, W = Math.min(16384, beats * PER), table = new Float32Array(W * 16), bands = song.spec.bands, spec = new Uint8Array(W * bands), sN = song.spec.data.length / bands;
   for (let i = 0; i < W; i++) {
     const t = timeAt(i / PER), x = t * HZ, put = (row, ...v) => v.forEach((y, k) => { table[(row * W + i) * 4 + k] = y; });
-    put(0, look(slow, x), look(pitch, x), look(on, x), look(bright, x)); put(1, look(low, x), look(hit, x), look(replyOn, x), look(reply, x));
+    put(0, look(wide, x), look(calm, x), look(on, x), look(bright, x)); put(1, look(low, x), look(hit, x), look(replyOn, x), look(answer, x));
     for (let b = 0; b < bands; b++) { let s = 0, k = 0; const f = t * song.spec.fps; for (let j = -2; j <= 2; j++) { const q = Math.round(f + j * 1.2); if (q >= 0 && q < sN) { s += song.spec.data[q * bands + b]; k++; } } spec[b * W + i] = k ? s / k : 0; }
   }
   const at = t => t * HZ;
   return {
     beats, table, spec, timeAt, walk: t => look(walk, at(t)),
-    now: t => { const x = at(t); return { t, walk: look(walk, x), loud: look(loud, x), slow: look(slow, x), low: look(low, x), bright: look(bright, x), hit: look(hit, x), pitch: look(pitch, x), on: look(on, x), reply: look(reply, x), replyOn: look(replyOn, x), pulse: look(pulse, x), build: look(build, x), after: look(after, x), far: look(farS, x), turn: look(turn, x), rest: look(rest, x), cross: look(crossS, x), sung: look(sung, x) }; },
+    now: t => { const x = at(t); return { t, walk: look(walk, x), loud: look(loud, x), slow: look(slow, x), low: look(low, x), bright: look(bright, x), hit: look(hit, x), pitch: look(pitch, x), on: look(on, x), reply: look(reply, x), replyOn: look(replyOn, x), pulse: look(pulse, x), build: look(build, x), after: look(after, x), far: look(farS, x), turn: look(turn, x), rest: look(rest, x), cross: look(crossS, x), calm: look(calm, x), line: look(line, x), sung: look(sung, x) }; },
   };
 }

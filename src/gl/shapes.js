@@ -11,7 +11,7 @@ uniform int uForm; uniform ivec2 uN; uniform vec4 G[24];
 uniform sampler2D tSong, tSpec;
 uniform mat4 uVP;
 invariant gl_Position;
-out vec2 vUV; out vec3 vN; out vec3 vW; flat out vec4 vF;
+out vec2 vUV; out vec3 vN; out vec3 vW; flat out vec4 vF; out float vH;
 #define EYE S[2].xyz
 
 vec4 songAt(float w, float row) { return texture(tSong, vec2((w * S[4].x + .5) / S[4].y, (row + .5) / 4.)); }
@@ -84,7 +84,7 @@ vec3 torus(vec2 ab, out float wOut) {
   float a = ab.x * TAU, b = ab.y * TAU, eta = G[4].x;
   vec4 p = vec4(cos(a) * cos(eta), sin(a) * cos(eta), cos(b) * sin(eta), sin(b) * sin(eta));
   p = mat4(G[0], G[1], G[2], G[3]) * p;
-  wOut = 1. - p.w;
+  wOut = max(1. - p.w, .0002);                                             // it passes through infinity as it turns inside out; near enough is far enough
   uvOut = vec2(ab.x * G[4].z, ab.y * G[4].w);
   return p.xyz * G[4].y;
 }
@@ -110,7 +110,7 @@ void main() {
   vec2 ab = vec2(iu, iv) / vec2(uN - 1), e = 1. / vec2(uN - 1) * .5;
   float I = float(gl_InstanceID);
   vec3 P = vec3(0), N = vec3(0, 0, 1); vF = vec4(0, hash(vec2(I, 3.)), 0, 1); flatOut = vec4(0); uvOut = ab;
-  float hw = 1.;
+  float hw = 1.; vH = 1.;
   if (uForm == 0) {                                                      // the sky, or a flat picture: one triangle over everything
     vec2 q = vec2(gl_VertexID == 1 ? 3. : -1., gl_VertexID == 2 ? 3. : -1.);
     gl_Position = vec4(q, .999999, 1.); vUV = q * vec2(ASPECT, 1.);
@@ -126,25 +126,25 @@ void main() {
   }
   else if (uForm == 4) { vec4 A = G[2 + gl_InstanceID], B = G[10 + gl_InstanceID]; vec3 a = ribbon(ab + vec2(e.x, 0), A, B), b = ribbon(ab + vec2(0, e.y), A, B); P = ribbon(ab, A, B); N = cross(a - P, b - P); vF.x = I; }
   else if (uForm == 5) {                                                 // columns: rows of them, one row to a strong beat
-    float nx = G[0].x, ix = mod(I, nx), iz = floor(I / nx); float w = floor(WALK - G[0].z) + iz, side = ix - (nx - 1.) * .5;
-    float D = (w - WALK) * G[0].w; vec2 o = road(w) - road(WALK); side += G[3].y * mod(w, 2.);
+    float nx = G[0].x, ix = mod(I, nx), iz = floor(I / nx); float w = (floor(WALK / G[1].w - G[0].z) + iz) * G[1].w, side = ix - (nx - 1.) * .5;
+    float D = (w - WALK) * G[0].w; vec2 o = road(w) - road(WALK); side += G[3].y * mod(w / G[1].w, 2.);
     float y = mix(G[1].x, G[1].y, ab.y), th = ab.x * TAU;
     float bul = exp(-pow((y - G[2].x) / G[2].y, 2.)) * G[2].z + G[2].w * sin(y * G[3].x + w * 1.3 + side * 2.);
     float flare = pow(abs(ab.y * 2. - 1.), 8.) * G[3].z;
     float R = G[1].z * (1. + bul + flare);
     P = vec3(side * G[0].y + o.x, y, -D) + vec3(sin(th), 0, cos(th)) * R; N = vec3(sin(th), 0, cos(th));
-    float dir = mod(ix + w, 2.) * 2. - 1.; uvOut = vec2(ab.x, y); vF.x = dir; vF.y = hash(vec2(w, ix));
+    float dir = mod(ix + w / G[1].w, 2.) * 2. - 1.; uvOut = vec2(ab.x, y); vF.x = dir; vF.y = hash(vec2(w, ix));
     uvOut = vec2(uvOut.y, (uvOut.x + G[3].w * y) * dir);
   }
   else if (uForm == 6) {                                                 // gates: one to a strong beat, passing you as it lands
-    float w = floor(WALK) + I * G[1].x + (G[1].x > 1. ? -mod(floor(WALK), G[1].x) : 0.); float D = (w - WALK) * G[0].w; vec2 o = road(w) - road(WALK);
+    float w = (floor(WALK / G[1].x) + I) * G[1].x; float D = (w - WALK) * G[0].w; vec2 o = road(w) - road(WALK);
     float n = G[0].z, th = ab.x * TAU, r0 = mix(G[0].x, G[0].y, ab.y);
     float seg = TAU / n, m = cos(seg * .5) / cos(mod(th, seg) - seg * .5); r0 *= n > 20. ? 1. : m;
     float tw = th + (w - WALK) * G[1].y + G[1].z; 
-    P = vec3(o + vec2(sin(tw), cos(tw)) * r0, -D); N = vec3(0, 0, 1); vF.x = mod(w, 2.); vF.y = w;
+    P = vec3(o + vec2(sin(tw), cos(tw)) * r0, -D); N = vec3(0, 0, 1); vF.x = mod(w / G[1].x, 2.); vF.y = w;
   }
   else if (uForm == 7) { float w0, w1, w2; P = torus(ab, w0); vec3 a = torus(ab + vec2(e.x, 0), w1), b = torus(ab + vec2(0, e.y), w2);
-    P = torus(ab, w0); hw = w0; vec3 c = P / max(w0, 1e-4); N = cross(a / max(w1, 1e-4) - c, b / max(w2, 1e-4) - c);
+    P = torus(ab, w0); hw = w0; vH = w0; vec3 c = P / max(w0, 1e-4); N = cross(a / max(w1, 1e-4) - c, b / max(w2, 1e-4) - c);
     gl_Position = uVP * vec4(P + G[5].xyz * w0, w0); vUV = uvOut; vN = N; vW = c + G[5].xyz; return; }
   else if (uForm == 8) {                                                 // blocks: a field of square pillars that starts out as a flat check
     float nx = G[0].x, nz = G[0].y, p = G[0].z; vec2 id = vec2(mod(I, nx), floor(I / nx)) - floor(vec2(nx, nz) * .5) + floor(G[3].xy / p + .5);

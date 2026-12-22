@@ -11,7 +11,7 @@ precision highp float; precision highp int; precision highp sampler2D;
 ${INK}
 ${INK_FRAGMENT}
 uniform int uForm; uniform vec4 P[8]; uniform vec4 X; uniform mat4 uProjector; uniform vec4 Y; uniform sampler2D tWindow;
-in vec2 vUV; in vec3 vN; in vec3 vW; flat in vec4 vF;
+in vec2 vUV; in vec3 vN; in vec3 vW; flat in vec4 vF; in float vH;
 out vec4 ink;
 // Another world, seen in one cell of the flat sheet
 float throughWindow(float c, vec2 q) {
@@ -22,40 +22,50 @@ float throughWindow(float c, vec2 q) {
   return mix(c, texture(tWindow, vec2(w.x, w.y * ASPECT) * .5 + .5).r, cover(d));
 }
 // How far the flat picture has taken over here. It arrives from far away and lets go from close by
-float taken(float near) { float k = S[5].x * 1.7 - .7 * (S[5].z > .5 ? near : 1. - near); return smoothstep(0., 1., clamp(k, 0., 1.)); }
+float taken(float near) { float k = S[5].x * 1.7 - .7 * near; return smoothstep(0., 1., clamp(k, 0., 1.)); }
+// The sky: seen along a direction, laid flat by a stereographic map so its cells keep their shape
+float sky(vec3 v, float around, int o) {
+  vec3 ax = normalize(Y.xyz), a1 = normalize(cross(ax, vec3(.013, .02, 1.) + ax.yzx)), a2 = cross(ax, a1);
+  vec3 l = vec3(dot(v, a1), dot(v, a2), dot(v, ax));
+  vec2 q = l.xy / (1.02 + l.z), uv = q, f = footprint(q);
+  if (around > .5) { float n = around / TAU, r = max(length(q), 1e-4); uv = vec2(atan(q.x, q.y), log(r)) * n; f = vec2(max(length(dFdx(q)), length(dFdy(q))) / r * n); }
+  return paintAt(uv, f, P[o], P[o + 1], P[o + 2], P[o + 3]);
+}
 void main() {
-  uBig = 1100. * S[5].w; float flat_ = taken(0.);
+  uBig = (uForm == 7 ? 420. : 1100.) * S[5].w; float flat_ = taken(0.);
   if (uForm == 0) {
     float d = 0.;
     if (flat_ < 1.) {
-      // the sky: seen along a direction, laid flat by a stereographic map so its cells keep their shape
-      vec3 v = normalize(vW), ax = normalize(Y.xyz), a1 = normalize(cross(ax, vec3(.013, .02, 1.) + ax.yzx)), a2 = cross(ax, a1);
-      vec3 l = vec3(dot(v, a1), dot(v, a2), dot(v, ax));
-      vec2 q = l.xy / (1.02 + l.z), uv = q, f = footprint(q);
-      if (X.x > .5) { float n = X.y / TAU, r = max(length(q), 1e-4); uv = vec2(atan(q.x, q.y), log(r)) * n; f = vec2(max(length(dFdx(q)), length(dFdy(q))) / r * n); }
-      d = paintAt(uv, f, P[0], P[1], P[2], P[3]) * X.z;
+      d = sky(normalize(vW), X.x > .5 ? X.y : 0., 0) * X.z;
     }
     vec2 q = vUV;
-    if (flat_ > 0.) { if (S[5].x < 1.) { vec4 h = uProjector * vec4(normalize(vW), 0.); q = h.xy / h.w * vec2(ASPECT, 1.); } uBig = 1e9; d = mix(d, flatPaint(q), flat_); }
-    float c = cover(d); if (S[5].x >= 1.) c = throughWindow(c, vUV);
+    if (flat_ > 0.) { if (S[5].z > .5) { vec4 h = uProjector * vec4(normalize(vW), 0.); q = h.xy / h.w * vec2(ASPECT, 1.); } uBig = 1e9; d = mix(d, flatPaint(q), flat_); }
+    float c = cover(d); if (S[5].x >= 1.) c = throughWindow(c, q);
     ink = vec4(c, 0., 0., 1.); return;
   }
   vec2 f = footprint(vUV);
+  vec3 W = vW;
+  if (uForm == 7) {                                                       // so big and so far that only the pixel itself knows exactly where it is
+    vec2 e = (gl_FragCoord.xy / HPX * 2. - vec2(ASPECT, 1.)) * S[2].w; W = S[2].xyz + (S[20].xyz * e.x + S[21].xyz * e.y + S[22].xyz) * min(1. / (gl_FragCoord.w * max(vH, 1e-6)), 1e4);
+  }
   float side = X.y < .5 ? 0. : X.y < 1.5 ? vF.x : gl_FrontFacing ? 0. : 1.;
   float d = 0.;
   if (S[5].x < 1.) d = side < .5 ? paintAt(vUV, f, P[0], P[1], P[2], P[3]) : side < 1.5 && uForm == 8 ? P[7].z : paintAt(vUV, f, P[4], P[5], P[6], P[7]);
+  if (uForm == 7) {                                                       // what's all but infinitely far away looks like the sky, and becomes itself as it comes
+    vec3 v = W - S[2].xyz; float far = smoothstep(7., 34., 1.92 / sqrt(max(vH, 1e-6))); if (far > 0. && S[5].x < 1.) d = mix(d, sky(normalize(v), Y.w, 4), far);
+  }
   if (X.z > .5) { float s = X.z < 1.5 ? vF.z : X.z < 2.5 ? step(0., vF.x) : vF.x; if (s > .5) d = -d; }
   if (X.w > 0.) { float m = max(abs(vUV.x), abs(vUV.y)); d = m > 1. - X.w ? (d > 0. ? -(m - 1. + X.w) : (m - 1. + X.w)) : d; }  // a card's border
-  float close = 1. / (1. + length(S[2].xyz - vW) * .12), k = taken(close);
+  float close = 1. / (1. + length(S[2].xyz - W) * .12), k = taken(close);
   vec2 q = vec2(0.);
   if (k > 0.) {
-    vec4 h = uProjector * vec4(vW, 1.); q = h.xy / h.w * vec2(ASPECT, 1.); uBig = 1e9;
-    if (S[5].x < 1.) k *= smoothstep(.1, 1.6, h.w);                        // what's beside or behind the place it's painted from keeps its own pattern
+    vec4 h = uProjector * vec4(W, 1.); q = h.xy / h.w * vec2(ASPECT, 1.); uBig = 1e9;
+    k *= mix(smoothstep(.1, 1.6, h.w), 1., smoothstep(.75, 1., S[5].x));                        // what's beside or behind the place it's painted from keeps its own pattern
     d = mix(d, flatPaint(q), k);
   }
   float c = cover(d), a = P[3].z * S[5].y * S[5].w * (1. - k);              // a black line round the edge of anything that curves away
   if (a > .02) {
-    float nv = abs(dot(normalize(vN), normalize(S[2].xyz - vW))), g = length(vec2(dFdx(nv), dFdy(nv))), px = nv / max(2. * g, 1e-5);
+    float nv = abs(dot(normalize(vN), normalize(S[2].xyz - W))), g = length(vec2(dFdx(nv), dFdy(nv))), px = nv / max(2. * g, 1e-5);
     c = mix(mix(X.x, 1. - X.x, clamp(px - a * .5 + .5, 0., 1.)), c, clamp(px - a + .5, 0., 1.));
   }
   if (S[5].x >= 1.) c = throughWindow(c, q);

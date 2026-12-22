@@ -28,7 +28,7 @@ export function item(it) {
   for (const [i, v] of Object.entries(it.G || {})) for (let k = 0; k < v.length; k++) G[i * 4 + k] = v[k];
   paint(it.paint, P, 0); paint(it.back || it.paint, P, 16);
   const X = form === FORM.sky ? [it.polar ? 1 : 0, it.around ?? 24, it.neg ? -1 : 1, 0] : [it.rimInk ?? 0, it.use ?? 0, it.flip ?? 0, it.border ?? 0];
-  return { form, grid: it.grid || GRID[form], count: it.count ?? 1, G, P, X, Y: [...(it.axis || [0, 0, -1]), 0] };
+  return { form, grid: it.grid || GRID[form], count: it.count ?? 1, G, P, X, Y: [...(it.axis || [0, 0, -1]), it.around ?? 0] };
 }
 
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
@@ -63,7 +63,7 @@ export function picture(scene, now) {
   put(0, now.t, now.walk, aspect, now.h); put(2, ...cam.eye, tan); put(3, ...(scene.road || [0, 0]), 0, 0);
   put(4, 16, now.tableW || 1, now.beats || 1, 0);
   const F = scene.flat || {};
-  put(5, F.k ?? 0, scene.rims ?? 1, F.leaving ? 1 : 0, now.px || 1);
+  put(5, F.k ?? 0, scene.rims ?? 1, F.cam ? 1 : 0, now.px || 1);
   const v = now.voice || {};
   put(6, now.loud, v.pitch ?? .5, scene.lead ?? 4, (v.on ?? 0) * (scene.rise ?? .3));
   put(9, ...(F.voice || [0, 0, 1, 0])); put(10, ...(F.answer || [0, 0, 1, 0])); put(12, ...(F.warp || [0, 1, 0]), F.twist ?? 0);
