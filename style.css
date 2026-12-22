@@ -1,0 +1,12 @@
+html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+#film { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; }
+#ui { position: fixed; left: 14px; bottom: 12px; font: 11px/1.5 ui-monospace, "SF Mono", Menlo, monospace; color: #fff; opacity: 1; transition: opacity .5s; user-select: none; -webkit-user-select: none; }
+#ui > div { width: max-content; max-width: calc(100vw - 28px); }
+#ui span:not(:empty), #ui label, #ui button { display: inline-block; background: #000; color: #fff; border: 0; padding: 1px 7px; margin: 0 1px 1px 0; font: inherit; }
+#ui button, #ui label { cursor: pointer; }
+#ui button:hover, #ui label:hover, #ui button:focus-visible { background: #fff; color: #000; outline: 0; }
+#songs button { display: block; }
+#file { display: none; }
+body.away { cursor: none; }
+body.away #ui, body.bare #ui { opacity: 0; pointer-events: none; }
+body.playing #songs, body.playing #open { display: none; }

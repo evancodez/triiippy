@@ -1,0 +1,14 @@
+.DS_Store
+node_modules/
+.owner/
+media/
+lab-out/
+*.mp3
+*.m4a
+*.wav
+*.flac
+*.ogg
+*.aac
+*.mp4
+*.webm
+*.mov
