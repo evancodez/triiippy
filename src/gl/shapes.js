@@ -89,6 +89,15 @@ vec3 torus(vec2 ab, out float wOut) {
   return p.xyz * G[4].y;
 }
 
+// A ring of the record: the song wound round it, loud parts standing up, its own spectrum six times round
+vec3 disc(vec2 ab) {
+  float th = ab.x * TAU + G[0].w, r = mix(G[0].x, G[0].y, ab.y), w = mix(G[1].x, G[1].y, ab.y), h = G[2].w;
+  if (G[0].z > 0.) { float l = songAt(w, 0.).x; h += G[0].z * l * smoothstep(.95, 2.1, r) * (.35 * l + .8 * specAt(w, abs(fract(ab.x * 3.) * 2. - 1.) * .8)); }
+  if (G[2].y > 0.) h += G[2].y * bump(abs(r - G[2].x) / G[2].z);
+  uvOut = vec2(ab.x * G[1].z, ab.y * G[1].w);
+  return vec3(sin(th) * r, h, cos(th) * r);
+}
+
 vec3 spin(vec3 v, vec4 q) { return v + 2. * cross(q.xyz, cross(q.xyz, v) + q.w * v); }
 
 // Where card i sits in formation k. Also gives which way it faces.
@@ -157,8 +166,8 @@ void main() {
     float st = max(abs(c.x - G[2].z), abs(c.y - G[2].w)); H += G[7].x * floor(st / p + .5) * p; // steps, up or down
     float ink = -1.;
     if (G[8].x > 0.) {                                                   // pins: every pillar stands as high as what the window shows there is near, and is as black or white
-      vec2 at = (id + .5) / vec2(nx, nz) + .5; float l = log2(HPX * G[8].y / nz); vec4 seen = textureLod(tWindow, at, l);
-      float near = max(0., G[8].z - (1. / max(textureLod(tWindow, at, l + .7).g, .004) - 1.) / .12); ink = step(seen.r, .5); H = (H * .25 + G[8].x * near / (1. + near * .12)); c += p * .5;
+      vec2 at = (id + .5) / vec2(nx, nz) + .5; float l = log2(G[8].y / nz); vec4 seen = textureLod(tWindow, at, l);
+      float near = max(0., G[8].z - (1. / max(textureLod(tWindow, at, l + .7).g, .004) - 1.) / .12); ink = step(seen.r, .5); H = H * .25 + G[8].x * near / (1. + near * .12); H *= smoothstep(.0, .06, H); c += p * .5;
     }
     H *= G[7].y; float q = p * .5 * G[0].w;
     vec3 top = vec3(c.x + s.x * q, H, -(c.y - s.y * q)); 
@@ -180,11 +189,7 @@ void main() {
     vec2 s = ab * 2. - 1.; P += (t2 * s.x + uu * s.y) * G[1].y * .5; N = nn; uvOut = s;
     float cols = G[2].x; vF.x = mod(mod(I, cols) + floor(I / cols), 2.); vF.y = r1; P = spin(P, G[4]); N = spin(N, G[4]); P += G[5].xyz;
   }
-  else if (uForm == 10) {                                                // the record: the whole song wound on a disc
-    float th = ab.x * TAU, r = mix(G[0].x, G[0].y, ab.y), u = ab.y; float w = u * S[4].z;
-    vec4 a = songAt(w, 0.); float groove = G[0].z * (a.x - .35);
-    P = vec3(sin(th) * r, groove, cos(th) * r); N = vec3(0, 1, 0); uvOut = vec2(ab.x, log(r) / TAU); vF.y = 0.; flatOut.y = w;
-  }
+  else if (uForm == 10) { P = disc(ab); N = cross(disc(ab + vec2(0, e.y)) - P, disc(ab + vec2(e.x, 0)) - P); P = disc(ab); }
   P += G[23].xyz;
   vUV = uvOut; vN = N; vW = P; gl_Position = uVP * vec4(P, 1.);
 }

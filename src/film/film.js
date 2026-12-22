@@ -4,6 +4,7 @@ import { direct } from './director.js';
 import { doorOf, looks } from './looks.js';
 import { clamp, ease, lerp, picture, road, smooth } from './picture.js';
 import { worlds } from './worlds.js';
+import { SMALL } from '../gl/renderer.js';
 
 const NAMES = Object.keys(looks), FLAT = ['flat', 'hold', 'living', 'ghost'];
 const rolling = scene => scene.road && scene.L;
@@ -15,8 +16,8 @@ export const palettes = [
   ink('#000000 #00b3a4 #e0218a #7a3cff #ff5a1f #b7f000 #ffb1e0 #ffffff'),
 ].map(a => new Float32Array(a));
 
-export function filmOf(song, seed = 1) {
-  const clock = clockOf(song), plan = direct(song, clock, seed), { scenes, track } = plan, secs = s => s / plan.beatS, palette = palettes[seed % palettes.length];
+export function filmOf(song, seed = 1, clock = clockOf(song)) {
+  const plan = direct(song, clock, seed), { scenes, track } = plan, secs = s => s / plan.beatS, palette = palettes[seed % palettes.length];
 
   // ---- the flat sheet ----
   const lookAt = (q, w, m) => { const l = looks[q.name]({ t: m.t, w, m, v: q.v, s: w - q.w }); if (l.around && !l.paint.kind) l.paint.kind = 'stripes'; return l; };
@@ -53,6 +54,8 @@ export function filmOf(song, seed = 1) {
     let k = 0;
     if (!s.dived && since < s.k0) { const stay = rolling(scene) ? 0 : .12; k = 1 - clamp((since - s.k0 * stay) / (s.k0 * (rolling(scene) ? .8 : 1 - stay))); f.cam = pose(s, s.w0, w, m); }
     if (left < s.k1) { const stay = rolling(scene) ? .08 : .3; k = clamp(1 - (left - s.k1 * stay) / (s.k1 * (1 - stay))); f.cam = pose(s, s.w1, w, m); }
+    // looking round: only as far as the place is a place, so a flat picture always sits square
+    if (m.look && !early) { const q = (1 - k) * (s.dived ? smooth(0, secs(1), since) : 1); scene.cam = { ...scene.cam, turn: [m.look[0] * q, m.look[1] * q] }; }
     scene.flat = { ...f, k: early ? 0 : k }; return scene;
   }
   // flying into a door, or backing out of one. go: 0 the pattern as it is, 1 the door fills the picture
@@ -75,7 +78,7 @@ export function filmOf(song, seed = 1) {
   }
 
   function frame(t, view, look = {}) {
-    const m = { ...clock.now(clamp(t, 0, song.duration)), t, aspect: view.w / view.h, h: view.h }, w = m.walk, now = base(m), o = { t, w };
+    const m = { ...clock.now(clamp(t, 0, song.duration)), t, aspect: view.w / view.h, h: view.h, look: look.turn }, w = m.walk, now = base(m), o = { t, w };
     const s = scenes.find((s, i) => w < s.w1 || i === scenes.length - 1);
     o.scene = s;
     if (w >= plan.out) {
@@ -105,7 +108,7 @@ export function filmOf(song, seed = 1) {
       const f = sheet(m), c = { t, w, w0: s.w0, u: u(s, w), b: since, m, v: { shapes: [0, 1, 2, 1][Math.floor(s.r[0] * 4)] === 0 ? [0, 1] : s.r[0] > .6 ? [1, 2] : [2, 0], ...s.v }, T: k => ease((w - s.turns[k]) / (s.slow * 1.5)), ghostTurn: m.sung * 1.15, static: smooth(0, .4, near), showing: 1 - smooth(.35, 1, near) };
       o.window = picture(flatScene(f), now); o.main = picture({ ...worlds.ghost(c), flat: { k: 1, a: { paint: { kind: 'solid' } } } }, now);
     } else {
-      const scene = shoot(s, m); if (scene.window) o.window = picture({ ...scene.window, flat: { k: 0 } }, now); o.main = picture(scene, now);
+      const scene = shoot(s, m); if (scene.window) { o.window = picture({ ...scene.window, flat: { k: 0 } }, { ...now, h: SMALL, px: 1 }); o.small = true; } o.main = picture(scene, now);
     }
     // colour: how far apart in time the three prints are. At nothing it's plain black and white, so it grows out of the picture and goes back into it
     let lag = 0; if (s?.colour && w < plan.out) lag = .15 * smooth(s.w0 + s.k0 * .5, s.w0 + s.k0 * 1.6, w) * (1 - smooth(s.w1 - s.k1 * 1.3, s.w1 - s.k1 * .3, w));
@@ -114,13 +117,22 @@ export function filmOf(song, seed = 1) {
   }
   // a place you fly into was already going while you could only see it through its door
   scenes.forEach((s, i) => { const b = scenes[i - 1]; s.i = i; s.dived = !!b?.dive || b?.world === 'endless'; s.in = b?.dive ? b.diveAt : s.dived ? b.w1 - secs(5) : s.w0; });
-  return { song, clock, plan, frame, edge, seed };
+  const opening = view => { const f = sheet({ ...clock.now(0), t: 0, aspect: view.w / view.h }); return { layer: f.a, voice: f.voice }; };
+  return { song, clock, plan, frame, edge, rings, opening, seed };
 }
 
-// What's on screen before there's a song: the flat sheet, slowly turning from one pattern into another
-export function idle(t, view) {
-  const list = ['dart', 'rings', 'whirl', 'checks', 'corners', 'spiral'], every = 9, i = Math.floor(t / every), m = { t, walk: t * .32, turn: t * .12, pulse: 0, low: .3, slow: .3, aspect: view.w / view.h };
-  const one = k => looks[list[k % list.length]]({ t, w: m.walk, m, v: { sides: 4 }, s: 0 }), mix = i ? ease((t - i * every) / 4) : 1;
-  const now = { t, walk: m.walk, aspect: m.aspect, h: view.h, px: view.h / 1080, loud: 0, voice: { pitch: .5, on: 0 } };
-  return { main: picture({ ...worlds.flat(), flat: { k: 1, a: one(mix < 1 ? i - 1 : i), b: mix < 1 ? one(i) : undefined, mix, spread: 1, from: [.4, -.2], voice: [Math.sin(t * .4) * 1.1, Math.sin(t * .27) * .5, .5, .4] } }, now), look: {} };
+// What's on screen before there's a song: the flat sheet, slowly turning from one pattern into another. When the film is ready it turns into its first picture
+export class Idle {
+  constructor() { this.list = ['dart', 'rings', 'whirl', 'checks', 'corners', 'spiral']; this.i = 0; this.mix = 1; this.last = 0; this.wait = 0; this.to = null; }
+  leave(opening) { this.opening = opening; return new Promise(done => { this.left = done; }); }
+  back() { this.to = this.opening = null; this.mix = 1; }
+  frame(t, view, busy) {
+    const dt = Math.min(.1, Math.max(0, t - this.last)); this.last = t;
+    if (this.mix < 1) this.mix = Math.min(1, this.mix + dt / (this.to ? 1.8 : busy ? 2 : 4)); else this.wait += dt;
+    if (this.mix >= 1 && this.to) this.left?.(); else if (this.mix >= 1 && this.opening) { this.to = this.opening; this.mix = 0; } else if (this.mix >= 1 && this.wait > 5 && !busy) { this.i++; this.wait = this.mix = 0; }
+    const { list, i } = this, m = { t, walk: t * .32, turn: t * .12, pulse: 0, low: .3, slow: .3, aspect: view.w / view.h }, one = k => looks[list[(k + list.length) % list.length]]({ t, w: m.walk, m, v: { sides: 4 }, s: 0 }), mix = ease(this.mix), quiet = this.to ? 1 - mix : 1;
+    const now = { t, walk: m.walk, aspect: m.aspect, h: view.h, px: view.h / 1080, loud: 0, voice: { pitch: .5, on: 0 } }, on = one(i);
+    const [a, b] = this.to ? [on, this.to.layer] : mix < 1 ? [one(i - 1), on] : [on]; for (const l of [a, b]) if (l?.around && !l.paint.kind) l.paint.kind = 'stripes';
+    return { main: picture({ ...worlds.flat(), flat: { k: 1, a, b, mix: b ? mix : 0, spread: 1, from: [.4, -.2], voice: [Math.sin(t * .4) * 1.1, Math.sin(t * .27) * .5, .5, .4 * quiet] } }, now), look: {} };
+  }
 }

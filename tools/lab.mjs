@@ -28,7 +28,8 @@ export const sleep = ms => new Promise(done => setTimeout(done, ms));
 const chrome = process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 if (!existsSync(chrome)) { console.error('no Chrome at ' + chrome + '; set CHROME'); process.exit(2); }
 
-const [W, H] = String(args.size || '1280,720').split(',').map(Number);
+const [W, H] = String(args.size || '1280,720').split(/[,x]/).map(Number);
+if (!(W > 0 && H > 0)) { console.error('--size is W,H'); process.exit(2); }
 const out = resolve(String(args.out || join(tmpdir(), 'triiippy-lab')));
 mkdirSync(out, { recursive: true });
 const port = await new Promise(done => { const s = createServer().listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => done(p)); }); });

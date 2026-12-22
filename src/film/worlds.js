@@ -5,6 +5,7 @@
 //   e how big the music is here (0..1), n how many strong beats one step of a road takes (2 when they come quickly, so nothing flickers past), T(k) the shot's k-th change, 0 before it and 1 after, landing on a bar, r(k) this shot's dice
 // What it gives back: a camera, things to draw, and for places you travel through, how far a strong beat is (L) and how the road bends.
 import { TAU, clamp, ease, lerp, road, smooth } from './picture.js';
+import { SMALL } from '../gl/renderer.js';
 
 export const quat = (ax, a) => { const l = Math.hypot(...ax) || 1, s = Math.sin(a / 2) / l; return [ax[0] * s, ax[1] * s, ax[2] * s, Math.cos(a / 2)]; };
 export const mul = (a, b) => [a[3] * b[0] + a[0] * b[3] + a[1] * b[2] - a[2] * b[1], a[3] * b[1] - a[0] * b[2] + a[1] * b[3] + a[2] * b[0], a[3] * b[2] + a[0] * b[1] - a[1] * b[0] + a[2] * b[3], a[3] * b[3] - a[0] * b[0] - a[1] * b[1] - a[2] * b[2]];
@@ -63,7 +64,7 @@ export const worlds = {
     return {
       cam: { eye: [Math.sin(az) * Math.sin(tilt) * d, Math.cos(tilt) * d, Math.cos(az) * Math.sin(tilt) * d + 1e-4], at: [0, .5 * up, 0], up: [-Math.sin(az) * Math.cos(tilt), Math.sin(tilt), -Math.cos(az) * Math.cos(tilt)], fov, roll: (v.roll ?? .12) * sway(c.t, 5) * up },
       items: [
-        { form: 'block', count: nx * nz, use: 1, flip: 1, G: { 0: [nx, nz, p, 1], 1: [0, .5 * m.slow, 0, 1], 2: [0, .16, 0, 0], 3: [0, 0, 0, 0], 4: [0, .05], 5: [m.cross * 4, (m.pitch - .5) * 4, 1.6, 4 * m.on], 6: [0, 0, 1, 0], 7: [0, lerp(.02, 1, smooth(.2, 3.5, c.b)), -6, 1], 8: [v.rise ?? .62, 1, v.depth ?? 6.4, 0] }, paint: WHITE, back: { kind: 'stripes', sv: 4, rim: -.25 } },
+        { form: 'block', count: nx * nz, use: 1, flip: 1, G: { 0: [nx, nz, p, 1], 1: [0, 0, 0, 1], 2: [0, .16, 0, 0], 3: [0, 0, 0, 0], 4: [0, .05], 5: [m.cross * 4, (m.pitch - .5) * 4, 1.6, 4 * m.on], 6: [0, 0, 1, 0], 7: [0, lerp(.02, 1, smooth(.2, 3.5, c.b)), -6, 1], 8: [v.rise ?? .62, SMALL, v.depth ?? 6.4, 0] }, paint: WHITE, back: { kind: 'stripes', sv: 4, rim: -.25 } },
         { form: 'sky', polar: true, around: 16, axis: [0, 1, 0], paint: { kind: 'stripes', rot: QUARTER } },
       ],
       window: { ...inner, rims: 0 },

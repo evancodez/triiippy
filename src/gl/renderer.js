@@ -42,7 +42,10 @@ void main() {
     vec2 q = vUV;
     if (flat_ > 0.) { if (S[5].z > .5) { vec4 h = uProjector * vec4(normalize(vW), 0.); q = h.xy / h.w * vec2(ASPECT, 1.); } d = mix(d, flatPaint(q), flat_); }
     float c = cover(d); if (S[5].x >= 1.) c = throughWindow(c, q);
-    ink = vec4(c, 0., 0., 1.); return;
+    ink = vec4(c, flat_ * (.25 + .2 * c), 0., 1.); return;                  // flat, white stands a little nearer than black: only the magic eye ever sees that
+  }
+  if (uForm == 10 && X.x > 1.5) {                                         // the record's label: the last picture there was, just as it was
+    vec4 seen = texture(tWindow, vec2(vW.x / ASPECT, -vW.z) / Y.w * .5 + .5); ink = vec4(seen.r, 1. / (1. + length(S[2].xyz - vW) * .12), 0., 1.); return;
   }
   vec2 f = footprint(vUV);
   vec3 W = vW;
@@ -70,9 +73,10 @@ void main() {
     c = mix(mix(X.x, 1. - X.x, clamp(px - a * .5 + .5, 0., 1.)), c, clamp(px - a + .5, 0., 1.));
   }
   if (S[5].x >= 1.) c = throughWindow(c, q);
-  ink = vec4(c, close, 0., 1.);
+  ink = vec4(c, mix(close, .25 + .2 * c, k), 0., 1.);
 }`;
 
+export const SMALL = 288;                      // the height of a world that's only read by the pins
 export const HISTORY = 24;                    // how many past frames colour can see
 
 export class Renderer {
@@ -88,7 +92,7 @@ export class Renderer {
     this.ubo = gl.createBuffer(); gl.bindBuffer(gl.UNIFORM_BUFFER, this.ubo); gl.bufferData(gl.UNIFORM_BUFFER, this.shared.byteLength, gl.DYNAMIC_DRAW); gl.bindBufferBase(gl.UNIFORM_BUFFER, 0, this.ubo);
     this.vao = gl.createVertexArray();
     this.grids = {};
-    for (const [name, w, h] of [['road', 240, 420], ['ball', 72, 48], ['post', 40, 40], ['ring', 121, 3], ['strip', 9, 420], ['torus', 256, 256], ['disc', 361, 200], ['card', 2, 2]]) this.grids[name] = this.grid(w, h);
+    for (const [name, w, h] of [['road', 240, 420], ['ball', 72, 48], ['post', 40, 40], ['ring', 121, 3], ['strip', 9, 420], ['torus', 256, 256], ['disc', 361, 14], ['card', 2, 2]]) this.grids[name] = this.grid(w, h);
     this.grids.box = this.box(); this.grids.sky = { n: 3, w: 2, h: 2 };
     const one = (w, h, f, i, t, data) => { const x = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, x); gl.texImage2D(gl.TEXTURE_2D, 0, i, w, h, 0, f, t, data); for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, gl.LINEAR); for (const k of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, k, gl.CLAMP_TO_EDGE); return x; };
     this.newTexture = one;
@@ -139,6 +143,14 @@ export class Renderer {
     this.windowTex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, this.windowTex); gl.texStorage2D(gl.TEXTURE_2D, Math.floor(Math.log2(Math.max(w, h))) + 1, gl.RG8, w, h);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR); for (const k of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, k, gl.MIRRORED_REPEAT);
     this.windowFb ||= gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, this.windowFb); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, this.windowTex, 0);
+    // and a small one, for a world that's only going to be read a pin at a time
+    const sw = Math.max(2, Math.round(SMALL * w / h)); for (const x of [this.smallColor, this.smallDepth]) if (x) gl.deleteRenderbuffer(x); if (this.smallTex) gl.deleteTexture(this.smallTex);
+    const rs = f => { const r = gl.createRenderbuffer(); gl.bindRenderbuffer(gl.RENDERBUFFER, r); gl.renderbufferStorageMultisample(gl.RENDERBUFFER, 4, f, sw, SMALL); return r; };
+    this.smallColor = rs(gl.RG8); this.smallDepth = rs(gl.DEPTH_COMPONENT24); this.smallMs ||= gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, this.smallMs);
+    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.RENDERBUFFER, this.smallColor); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, this.smallDepth);
+    this.smallTex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, this.smallTex); gl.texStorage2D(gl.TEXTURE_2D, 7, gl.RG8, sw, SMALL);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR); for (const k of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, k, gl.CLAMP_TO_EDGE);
+    this.smallFb ||= gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, this.smallFb); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, this.smallTex, 0); this.smallW = sw;
     // the last few frames, for colour
     if (this.pastTex) gl.deleteTexture(this.pastTex);
     this.pastTex = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.pastTex); gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 1, gl.R8, w, h, HISTORY);
@@ -155,13 +167,13 @@ export class Renderer {
   bind(unit, tex, kind = this.gl.TEXTURE_2D) { const gl = this.gl; gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(kind, tex); }
   share(S) { const gl = this.gl; gl.bindBuffer(gl.UNIFORM_BUFFER, this.ubo); gl.bufferSubData(gl.UNIFORM_BUFFER, 0, S); }
   // One picture, resolved into `into`. pic: { S, vp, projector, items: [{ form, grid, count, G, P, X, Y }], ghost }
-  world(pic, into) {
-    const gl = this.gl, m = this.programs.mesh;
+  world(pic, into, seen = this.windowTex) {
+    const gl = this.gl, m = this.programs.mesh, small = into === this.smallFb, ms = small ? this.smallMs : this.ms, w = small ? this.smallW : this.w, h = small ? SMALL : this.h;
     this.share(pic.S);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, this.ms); gl.viewport(0, 0, this.w, this.h);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, ms); gl.viewport(0, 0, w, h);
     gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.depthMask(true); gl.disable(gl.CULL_FACE); gl.disable(gl.BLEND);
     gl.clearColor(1, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-    this.bind(0, this.songTex); this.bind(1, this.specTex); this.bind(2, this.living[0].t); this.bind(4, into === this.windowFb ? this.inkTex : this.windowTex);
+    this.bind(0, this.songTex); this.bind(1, this.specTex); this.bind(2, this.living[0].t); this.bind(4, into === this.fb ? seen : this.inkTex);
     // first only how far away everything is, so that the patterns are worked out once for each point of the screen and never for what's hidden
     const solid = pic.items.filter(i => i.form !== FORM.sky), shape = (q, it) => { const g = this.grids[it.grid]; gl.uniform1i(q.u.uForm, it.form); gl.uniform2i(q.u.uN, g.w, g.h); gl.uniform4fv(q.u.G, it.G); return g; };
     if (solid.length) {
@@ -180,8 +192,8 @@ export class Renderer {
       const g = this.programs.ghost; gl.useProgram(g.p); gl.uniformMatrix4fv(g.u.uVP, false, pic.vp); gl.bindVertexArray(this.vao);
       gl.clear(gl.DEPTH_BUFFER_BIT); gl.drawArrays(gl.POINTS, 0, GHOST_DOTS);
     }
-    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, this.ms); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, into);
-    gl.blitFramebuffer(0, 0, this.w, this.h, 0, 0, this.w, this.h, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, ms); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, into);
+    gl.blitFramebuffer(0, 0, w, h, 0, 0, w, h, gl.COLOR_BUFFER_BIT, gl.NEAREST);
     gl.invalidateFramebuffer(gl.READ_FRAMEBUFFER, [gl.COLOR_ATTACHMENT0, gl.DEPTH_ATTACHMENT]);
     gl.disable(gl.DEPTH_TEST);
   }
@@ -191,13 +203,19 @@ export class Renderer {
     const gl = this.gl, g = this.programs.grow; this.share(S); gl.useProgram(g.p); gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND); gl.viewport(0, 0, LIVING.w, LIVING.h); gl.bindVertexArray(this.vao);
     for (let i = 0; i < times; i++) { gl.bindFramebuffer(gl.FRAMEBUFFER, this.living[1].f); this.bind(2, this.living[0].t); gl.drawArrays(gl.TRIANGLES, 0, 3); this.living.reverse(); }
   }
+  // The record, with its label. frame: a film's frame to put there first, or nothing to leave what's there
+  drawRecord(pic, frame, look, time, target = null) {
+    if (frame) { this.pictures(frame); this.keepWindow(); }
+    this.world(pic, this.fb); this.show(look, time, target);
+  }
   // frame: { main, window, keep (leave the window as it is), grow: times, look }
-  draw(frame, time = 0, target = null) {
+  draw(frame, time = 0, target = null) { this.pictures(frame); this.show(frame.look, time, target); }
+  pictures(frame) {
     const gl = this.gl;
     if (frame.grow) this.grow((frame.growOf || frame.main).S, frame.grow);
-    if (frame.window) { this.world(frame.window, this.windowFb); if (!frame.main.ghost) { this.bind(4, this.windowTex); gl.generateMipmap(gl.TEXTURE_2D); } }
-    this.world(frame.main, this.fb);
-    this.show(frame.look, time, target);
+    const [fb, seen] = frame.small ? [this.smallFb, this.smallTex] : [this.windowFb, this.windowTex];
+    if (frame.window) { this.world(frame.window, fb); if (!frame.main.ghost) { this.bind(4, seen); gl.generateMipmap(gl.TEXTURE_2D); } }
+    this.world(frame.main, this.fb, seen);
   }
   // Takes what's on screen now and puts it in the window, so it can shrink into the next picture
   keepWindow() { const gl = this.gl; gl.bindFramebuffer(gl.READ_FRAMEBUFFER, this.fb); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, this.windowFb); gl.blitFramebuffer(0, 0, this.w, this.h, 0, 0, this.w, this.h, gl.COLOR_BUFFER_BIT, gl.NEAREST); this.bind(4, this.windowTex); gl.generateMipmap(gl.TEXTURE_2D); }
