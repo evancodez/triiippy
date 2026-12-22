@@ -142,7 +142,7 @@ export const worlds = {
       road: r, L, lead: 5,
       cam: { eye: [.25 * sway(c.t, 1), y + (v.y ?? .62), .1], at: plus(ahead(c.w, r, L, 1.5), [0, lerp(y, (next - .5) * H - .2, .7) + .1, 0]), roll: (v.roll ?? .2) * sway(c.t, 3) + .9 * (next - m.calm), fov: 84 - 4 * m.pulse },
       items: [
-        { form: 'ribbon', count: k, G, paint: { kind: 'chevrons', su: 1, sv: 2 / L, a: .5, b: 1 / (v.wide ?? .95), ...v.paint, sv: 1.5 / (L * c.n) } },
+        { form: 'ribbon', count: k, G, paint: { kind: 'chevrons', su: 1, sv: 2 / L, a: .5, b: 1 / (v.wide ?? .95), ...v.paint, sv: .9 / (L * c.n) } },
         { form: 'pipe', G: { 0: [...FAR, L], 1: [4, .55, 0, 0], 2: [3, .2, v.around ?? 12, 1 / c.n], 3: [0, .3, .4, 3], 4: [.12 * m.pulse, .1, lerp(v.spiral ?? 1, v.spiral2 ?? 2, T(1)) / c.n, 0] }, paint: { kind: 'stripes', rot: QUARTER, ...v.wall } },
       ],
     };

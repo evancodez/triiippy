@@ -31,16 +31,18 @@ export function direct(song, clock, seed = 1) {
     const a = at(s.t0), b = Math.min(at(s.t1) || strong.length - 1, strong.length - 1), big = song.arrivals.find(x => Math.abs(x.t - s.t0) < 1.2), len = (b - a) * beatS;
     if (b <= a) continue; endAt = Math.max(endAt, b);
     const e = clamp((s.loud - quietest) / Math.max(.12, loudest - quietest)), aim = lerp(15, 10.5, e), n = Math.max(1, Math.round(len / aim)), step = per * (song.barLen > 2.6 ? 2 : 4);
-    if (brief) { brief = false; if (!big) continue; }                       // what lands gets room: it runs on into the next part
+    if (brief) { brief = false; if (!(big?.size > .3)) continue; }                       // what lands gets room: it runs on into the next part
     if (len < 6 && cuts.length && !big) continue;                          // too short to be its own scene
     brief = len < 6 && !!big;
     for (let i = 0; i < n; i++) { const w = a + (i ? Math.round(i * (b - a) / n / step) * step : 0); if (!i || (w > cuts[cuts.length - 1].w + secs(6) && b - w > secs(6))) cuts.push({ w, e, first: !i, label: s.label, times: s.times, big: !i && big ? big.size : 0, section: s }); }
   }
   cuts[0].w = 0;
   // the way out: the last stretch, about a bar or two for each pattern
-  const level = Math.max(per, Math.round(secs(3.6) / per) * per), last = Math.max(Math.floor(end), 1); let levels = clamp(Math.round(secs(20) / level), 3, 6), out = last - levels * level;
+  const level = Math.max(per, Math.round(secs(4.9) / per) * per), last = Math.max(Math.floor(end), 1); let levels = clamp(Math.round(secs(22) / level), 3, 5), out = last - levels * level;
   while (levels > 3 && out < last * .72) { levels--; out += level; }
-  const scenes = cuts.filter(c => c.w < out - secs(6)).map((c, i, all) => ({ ...c, w0: c.w, w1: all[i + 1]?.w ?? out }));
+  // nothing goes on for longer than about 19 seconds
+  const kept = cuts.filter(c => c.w < out - secs(6)); for (let i = 0; i < kept.length; i++) { const c = kept[i], next = kept[i + 1]?.w ?? out, half = Math.round((next - c.w) / 2 / per) * per; if ((next - c.w) * beatS > 19) kept.splice(i-- + 1, 0, { ...c, w: c.w + half, first: false, big: 0 }); }
+  const scenes = kept.map((c, i, all) => ({ ...c, w0: c.w, w1: all[i + 1]?.w ?? out }));
   scenes.forEach((s, i) => { s.e = lerp(s.e, clamp((mean('slow', s.w0, s.w1) - .3) / .5), .4); s.on = mean('on', s.w0, s.w1); s.i = i; s.len = (s.w1 - s.w0) * beatS; });
 
   // the breath before something lands: the end of the scene before becomes flat
@@ -59,7 +61,8 @@ export function direct(song, clock, seed = 1) {
   const endless = scenes.map((s, i) => ({ s, i })).filter(({ s, i }) => free(s) && s.len > 9 && i > 2 && room(i)).map(({ s, i }) => ({ s, v: 1 - Math.abs(s.e - .7) - Math.abs(i / scenes.length - .55) * .8 + roll() * .2 })).sort((a, b) => b.v - a.v)[0]?.s; if (endless) endless.world = 'endless';
   if (scenes[0] && !scenes[0].world) scenes[0].world = 'flat';
 
-  // everywhere else
+  // everywhere else. Whatever happens, the biggest landing of all is a showpiece
+  const biggest = scenes.reduce((a, b) => (b.big > (a?.big ?? .3) ? b : a), null), SHOW = ['torus', 'blocks', 'orbs'];
   const seen = {}, seenShot = {}, homes = {}; let since = 0;
   scenes.forEach((s, i) => {
     since++; const back = scenes[i - 1], ahead = scenes[i + 1];
@@ -69,7 +72,7 @@ export function direct(song, clock, seed = 1) {
     for (const [world, list] of Object.entries(shots)) list.forEach((shot, k) => {
       const [lo, hi] = shot.e, out = Math.max(lo - s.e, s.e - hi, 0), gap = i - (seen[world] ?? -9), gapS = i - (seenShot[world + k] ?? -20), kin = scenes.slice(Math.max(0, i - 2), i).filter(b => b.world && SORT[b.world] === SORT[world]).length;
       let v = (1 - out * 1.6) * (1 - .7 * Math.abs(shot.sings - clamp(s.on * 1.3))) * (1 - .95 * Math.exp(-(gap - 1) / 2.2)) * (1 - .6 * Math.exp(-(gapS - 1) / 6)) * (1 - .22 * kin) * (.78 + .44 * roll()) * (world === 'pins' && back?.world === 'endless' ? 0 : 1);
-      if (s.big > .3) v *= HERO[world] ** 2.4; if (home === world && gap > 2) v *= 1.9;
+      if (s.big > .3) v *= HERO[world] ** 2.4; if (s === biggest && !SHOW.includes(world)) v *= .1; if (s !== biggest && world === 'torus' && Math.abs(i - scenes.indexOf(biggest)) < 4) v *= .3; if (home === world && gap > 2) v *= 1.9;
       if (!best || v > best.v) best = { v, world, k, shot };
     });
     s.world = best.world; s.k = best.k; s.v = { ...best.shot.v }; seen[s.world] = i; seenShot[s.world + s.k] = i; if (s.first && !homes[s.label]) homes[s.label] = s.world;
@@ -84,6 +87,7 @@ export function direct(song, clock, seed = 1) {
   scenes.forEach((s, i) => {
     const ahead = scenes[i + 1], flat = s.world === 'flat', hold = s.world === 'hold';
     s.k0 = secs(lerp(3.6, 2.7, s.e)); s.k1 = secs(ahead?.world === 'hold' ? 2.4 : lerp(3.4, 2.5, s.e));
+    if (!flat && !hold) { const fit = Math.min(1, .92 * (s.w1 - s.w0) / (s.k0 + s.k1)); s.k0 *= fit; s.k1 *= fit; }   // a short one still gets both its ways, in and out
     const inside = (a, b) => Math.round((s.w0 + a * (s.w1 - s.w0)) / per) * per;
     if (flat) {
       // changes every couple of bars, the last one into whatever the next place opens with; it dives if there's time and nothing big is coming

@@ -2,7 +2,7 @@
 import { clockOf } from './clock.js';
 import { direct } from './director.js';
 import { doorOf, looks } from './looks.js';
-import { clamp, ease, lerp, picture, road, smooth } from './picture.js';
+import { TAU, clamp, ease, lerp, picture, road, smooth } from './picture.js';
 import { worlds } from './worlds.js';
 import { SMALL } from '../gl/renderer.js';
 
@@ -58,10 +58,12 @@ export function filmOf(song, seed = 1, clock = clockOf(song)) {
     if (m.look && !early) { const q = (1 - k) * (s.dived ? smooth(0, secs(1), since) : 1); scene.cam = { ...scene.cam, turn: [m.look[0] * q, m.look[1] * q] }; }
     scene.flat = { ...f, k: early ? 0 : k }; return scene;
   }
+  // however long it has been turning, it comes to rest the short way round: a pattern that looks the same every `every` needn't unwind it all
+  const nearest = (a, every) => a - Math.round(a / every) * every;
   // flying into a door, or backing out of one. go: 0 the pattern as it is, 1 the door fills the picture
   function through(f, go, aspect) {
     const l = { ...f.a }, door = doorOf(f.now.name, l), sc = door.round ? Math.hypot(1, 1 / aspect) * 1.02 : 1.002, z0 = l.zoom ?? 1, z1 = door.h / (aspect * sc), z = z0 * (z1 / z0) ** go, e = (z - z0) / (z1 - z0 || 1e-9);
-    const x = l.x ?? 0, y = l.y ?? 0; l.x = lerp(x, door.p[0], e); l.y = lerp(y, door.p[1], e); l.zoom = z; l.turn = (l.turn ?? 0) * (1 - ease(go)); l.cx = (l.cx ?? 0) * (1 - go); l.cy = (l.cy ?? 0) * (1 - go);
+    const x = l.x ?? 0, y = l.y ?? 0; l.x = lerp(x, door.p[0], e); l.y = lerp(y, door.p[1], e); l.zoom = z; l.turn = nearest(l.turn ?? 0, f.now.name === 'corners' ? TAU / (f.now.v.sides || 4) : l.around ? TAU : TAU / 4) * (1 - ease(go)); l.cx = (l.cx ?? 0) * (1 - go); l.cy = (l.cy ?? 0) * (1 - go);
     return { ...f, a: l, b: undefined, mix: 0, door: { ...door, scale: sc } };
   }
   const flatScene = f => ({ ...worlds.flat(), flat: { ...f, k: 1 } });
