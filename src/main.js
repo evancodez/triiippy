@@ -36,7 +36,7 @@ function warm(film) {
   jobs.push(() => show.draw(film.clock.timeAt(out + 1)), () => { show.look.colour = 'always'; show.draw(3); show.look.colour = ''; }, () => show.draw(3, null, { go: .7, t: 0 }));
   return new Promise(done => jobs.push(() => { R.finish(); show.last = -1; done(); }));
 }
-async function start(from) { await player.play(from); state = 'playing'; dress(); }
+async function start(from) { await player.play(from); state = 'playing'; dress(); awake(); }
 
 // ---- what the page says ----
 function dress() {

@@ -72,10 +72,10 @@ export function filmOf(song, seed = 1, clock = clockOf(song)) {
   const rings = (() => { const q = plan.passed, n = plan.levels, o = []; const lastLook = [...track].reverse().find(x => x.w <= plan.out); for (let i = 1; i < n; i++) { let c = q[Math.max(0, Math.round((1 - i / n) * (q.length - 1)))]; if (!c || c.name === (o[o.length - 1] || lastLook).name) c = q.find(x => x.name !== (o[o.length - 1] || lastLook).name) || track[0]; o.push(c); } o.push(track[0]); return o; })();
   const edge = i => plan.out + i * plan.level;
   function leaving(m) {
-    const w = m.walk, i = Math.min(plan.levels - 1, Math.floor((w - plan.out) / plan.level)), q = rings[i], x = clamp((w - edge(i)) / (i === plan.levels - 1 ? Math.max(plan.level, plan.last - edge(i)) : plan.level)), t0 = clock.timeAt(edge(i)), still = { ...clock.now(t0), aspect: m.aspect };
+    const w = m.walk, i = Math.min(plan.levels - 1, Math.floor((w - plan.out) / plan.level)), q = rings[i], t0 = clock.timeAt(edge(i)), x = i < plan.levels - 1 ? clamp((w - edge(i)) / plan.level) : clamp((m.t - t0) / (song.duration - t0)), still = { ...clock.now(t0), aspect: m.aspect };
     const f = { a: lookAt(q, 7 + i, { ...still, turn: 0, pulse: 0 }), now: q, mix: 0 }; if (q.name === 'corners') f.a.zoom = 1; if (f.a.around) f.a.zoom = 1.25;
-    // steady all the way: every level takes over from the last at the same speed
-    const go = 1 - (i === plan.levels - 1 ? 1 - (1 - x) ** 1.6 : x), g = through(f, go, m.aspect); f.voice = undefined;
+    // steady all the way: every level takes over from the last at the same speed. The last one glides to rest as the song really ends, silence and all
+    const go = 1 - (i === plan.levels - 1 ? 1 - (1 - x) ** Math.max(1.6, (song.duration - t0) / (plan.level * plan.beatS)) : x), g = through(f, go, m.aspect); f.voice = undefined;
     return { scene: flatScene(g), keep: i };
   }
 
