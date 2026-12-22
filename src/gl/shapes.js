@@ -8,7 +8,7 @@ export const SHAPES = /* glsl */`#version 300 es
 precision highp float; precision highp int; precision highp sampler2D;
 ${INK}
 uniform int uForm; uniform ivec2 uN; uniform vec4 G[24];
-uniform sampler2D tSong, tSpec;
+uniform sampler2D tSong, tSpec, tWindow;
 uniform mat4 uVP;
 invariant gl_Position;
 out vec2 vUV; out vec3 vN; out vec3 vW; flat out vec4 vF; out float vH;
@@ -155,13 +155,18 @@ void main() {
     H += G[4].x * specAt(max(WALK - r * .012, 0.), clamp(r * G[4].y, 0., 1.));
     for (int i = 0; i < 2; i++) { vec4 B = G[5 + i]; if (B.w != 0.) H += B.w * bump(length(c - B.xy) / max(B.z, .01)); }
     float st = max(abs(c.x - G[2].z), abs(c.y - G[2].w)); H += G[7].x * floor(st / p + .5) * p; // steps, up or down
+    float ink = -1.;
+    if (G[8].x > 0.) {                                                   // pins: every pillar stands as high as what the window shows there is near, and is as black or white
+      vec2 at = (id + .5) / vec2(nx, nz) + .5; float l = log2(HPX * G[8].y / nz); vec4 seen = textureLod(tWindow, at, l);
+      float near = max(0., G[8].z - (1. / max(textureLod(tWindow, at, l + .7).g, .004) - 1.) / .12); ink = step(seen.r, .5); H = (H * .25 + G[8].x * near / (1. + near * .12)); c += p * .5;
+    }
     H *= G[7].y; float q = p * .5 * G[0].w;
     vec3 top = vec3(c.x + s.x * q, H, -(c.y - s.y * q)); 
     if (face == 0) { P = top; N = vec3(0, 1, 0); uvOut = G[3].z > .5 ? vec2(0., floor(st / p + .5) * .5) : vec2(id.x + s.x * .5 * G[0].w, id.y - s.y * .5 * G[0].w) * .5; vF.x = 0.; }
     else { float a = float(face - 1) * 1.5707963; mat2 R = turn(a); vec2 n = R * vec2(0, 1), t = R * vec2(1, 0); vec2 xz = n * q + t * s.x * q; float y = s.y > 0. ? H : H + G[7].z;
       if (dot(n, EYE.xz - vec2(c.x, -c.y)) < q) y = H;                      // a side that faces away: folded up to nothing
       P = vec3(c.x + xz.x, y, -c.y + xz.y); N = vec3(n.x, 0, n.y); uvOut = vec2(s.x * .5 + float(face), y - H * G[7].w); vF.x = abs(n.x) > .5 ? 1. : 2.; }
-    vF.y = hsh; vF.z = G[3].z > .5 ? mod(floor(st / p + .5), 2.) : mod(id.x + id.y, 2.);
+    vF.y = hsh; vF.z = ink >= 0. ? ink : G[3].z > .5 ? mod(floor(st / p + .5), 2.) : mod(id.x + id.y, 2.);
   }
   else if (uForm == 9) {                                                 // cards: a flock that can be a sheet, a ball, a ring, a whirlwind
     float n = G[1].x; vec3 n0, u0, n1, u1; vec3 p0 = formation(int(G[0].x), I, n, n0, u0), p1 = formation(int(G[0].y), I, n, n1, u1);

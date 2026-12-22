@@ -28,12 +28,13 @@ export const looks = {
   scales: c => ({ ...drift(c), turn: .15 * Math.sin(c.t * .13), zoom: 1.25, paint: { kind: 'scales', a: -c.w * .5 % 1, b: 3 } }),
   pair: c => ({ pole: [-.75, .12 * Math.sin(c.t * .3)], pole2: [.75, -.12 * Math.sin(c.t * .3), -1], around: 16, turn: c.m.turn * .07 + .1 * c.t, zoom: breath(c), paint: { kind: 'checks', v: -c.w * .5 } }),
   garden: c => ({ pole: [-.62, .1 * Math.sin(c.t * .3)], pole2: [.62, -.1 * Math.sin(c.t * .3), 1], around: 8, turn: c.m.turn * .07 + .07 * c.t, zoom: breath(c), paint: { kind: 'stripes', v: -c.w * .5 } }),
+  nest: c => ({ x: .5, y: .5, zoom: .69, paint: { kind: 'nest', a: 1, b: 5 } }),
   living: () => ({ paint: { kind: 'living' } }),
 };
 // How busy each is (0 calm, 1 busy), and what it's made of, so two in a row are never the same sort
 export const LOOK = {
   checks: [.4, 'check'], dart: [.6, 'round'], whirl: [.8, 'round'], rings: [.3, 'ring'], spiral: [.4, 'ring'], rays: [.3, 'line'], corners: [.5, 'ring'], triangles: [.6, 'tri'], stars: [.6, 'tri'], dots: [.3, 'dot'], tiles: [.6, 'dot'], cubes: [.7, 'tri'],
-  weave: [.6, 'curl'], chevrons: [.5, 'line'], waves: [.3, 'line'], zebra: [.4, 'curl'], scales: [.6, 'curl'], pair: [.8, 'round'], garden: [.5, 'ring'], living: [.5, 'curl'],
+  weave: [.6, 'curl'], chevrons: [.5, 'line'], waves: [.3, 'line'], zebra: [.4, 'curl'], scales: [.6, 'curl'], pair: [.8, 'round'], garden: [.5, 'ring'], living: [.5, 'curl'], nest: [.6, 'check'],
 };
 // Every look has a door: a shape in it that another picture can stand in. Where it is on the sheet, half how wide, whether it's round.
 // Patterns made of cells use a white cell near the middle of the screen; patterns round a pole use the pole itself.

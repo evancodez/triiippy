@@ -7,7 +7,7 @@
 // Lines never dissolve to grey in the distance: when a period would get smaller than a few pixels, neighbours zip together in pairs
 // (split() below). The same thing run on purpose, by `fine`, makes a pattern divide in two while you watch.
 export const KIND = {
-  stripes: 0, checks: 1, dots: 2, triangles: 3, rings: 4, weave: 5, chevrons: 6, cubes: 7, living: 8, tiles: 9, waves: 10, zebra: 11, solid: 12, scales: 13, rings3: 14,
+  stripes: 0, checks: 1, dots: 2, triangles: 3, rings: 4, weave: 5, chevrons: 6, cubes: 7, living: 8, tiles: 9, waves: 10, zebra: 11, solid: 12, scales: 13, rings3: 14, nest: 15,
 };
 
 export const INK = /* glsl */`
@@ -29,9 +29,8 @@ float tri(float x) { return .25 - abs(fract(x) - .5); }                 // white
 float both(float a, float b) { return a * b / (max(abs(a), abs(b)) + 1e-5); }   // white where the two agree: a check's own distance
 
 // Which halving to draw: x periods, f periods per pixel. Returns (halving, how far to the next one)
-float uBig = 1e9;                                                         // the biggest a period may look, in pixels: get closer than that and it divides
 vec2 split(float f, float fine, float px) {
-  float l = max(log2(max(f * px, 1e-7)), min(-fine, log2(max(f * uBig, 1e-7)))), n = floor(l);
+  float l = max(log2(max(f * px, 1e-7)), -fine), n = floor(l);
   return vec2(exp2(-n), smoothstep(.12, .88, l - n));
 }
 float line(float x, float f, float fine, float px) {
@@ -109,6 +108,26 @@ float cellular(int k, vec2 p, float a, float b, float duty) {
   return 0.;
 }
 
+// A check whose every square holds the whole check again (the black ones the other way round), and so on down, each m times finer.
+// Far down they're specks; coming closer they grow until they fill their half. grow is how far that has got at all.
+// The square in the middle of the middle of the middle, S[13].x levels down, holds a window (S[13].x < 0: none)
+vec3 nestDoor = vec3(0.);
+float nest(vec2 s, float f, float grow, float m) {
+  float D[6]; int n = 0; float amp = 1.; bool mid = true;
+  for (int j = 0; j < 6; j++) {
+    float dj = both(tri(s.x), tri(s.y));
+    vec2 c1 = floor(s) + .5, c2 = floor(s + .5), e1 = abs(s - c1), e2 = abs(s - c2), c = max(e1.x, e1.y) < max(e2.x, e2.y) ? c1 : c2;
+    if (dj < 0.) { c1 = vec2(floor(s.x) + .5, floor(s.y + .5)); c2 = vec2(floor(s.x + .5), floor(s.y) + .5); e1 = abs(s - c1); e2 = abs(s - c2); c = max(e1.x, e1.y) < max(e2.x, e2.y) ? c1 : c2; }
+    if (j > 0) dj += .25 * (1. - grow * smoothstep(-4.6, -.5, -log(f * HPX)));
+    D[n++] = dj * amp; mid = mid && all(lessThan(abs(c - .5), vec2(.1)));
+    if (mid && float(j) == S[13].x) { nestDoor = vec3((s - c) * 4., 1.); break; }
+    if (f * HPX > 90.) break;
+    s = (s - c) * m + .5; f *= m; amp /= m;
+  }
+  float v = D[n - 1]; for (int j = n - 2; j >= 0; j--) v = (D[j] < 0. ? -1. : 1.) * min(abs(D[j]), v);
+  return v;
+}
+
 // kind, coordinates, periods per pixel along each, the paint's own knobs
 float patternOf(int k, vec2 uv, vec2 f, vec4 A2, float fine, float px, float duty) {
   float a = A2.x, b = A2.y;
@@ -126,6 +145,7 @@ float patternOf(int k, vec2 uv, vec2 f, vec4 A2, float fine, float px, float dut
     float r = length(uv), seg = TAU / a, th = atan(uv.x, uv.y), e = a > 20. ? r : r * cos(mod(th + seg * .5, seg) - seg * .5);
     float z = log2(max(e, 1e-5)) * b; return line(z, max(f.x, f.y) * b * 1.4427 / max(r, 1e-5), fine, px);
   }
+  if (k == 15) return nest(uv, max(f.x, f.y), a, b);
   if (k == 8) {
     return living(uv);
   }

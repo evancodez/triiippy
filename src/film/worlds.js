@@ -56,6 +56,20 @@ export const worlds = {
     };
   },
 
+  // A relief of thousands of pins. Straight on it's a picture, in squares, of another world; from the side that world stands out of it, still moving
+  pins(c) {
+    const { m, v, T, u } = c, nz = 60, nx = Math.ceil(nz * m.aspect / 2) * 2, p = 10 / nz, up = ease(clamp(u * 1.5 - .1)), tilt = lerp(0, v.tilt ?? 1.02, up) + (v.tilt2 ?? -.25) * T(1), az = (v.az ?? 0) + (v.orbit ?? .9) * up * (u - .1) + .05 * m.turn;
+    const fov = 60, D = 5 / Math.tan(fov * Math.PI / 360), d = lerp(D, v.d ?? 6.6, up) - .25 * m.pulse, inner = worlds[v.of || 'orbs']({ ...c, v: v.its || {}, u: lerp(.2, .8, u) });
+    return {
+      cam: { eye: [Math.sin(az) * Math.sin(tilt) * d, Math.cos(tilt) * d, Math.cos(az) * Math.sin(tilt) * d + 1e-4], at: [0, .5 * up, 0], up: [-Math.sin(az) * Math.cos(tilt), Math.sin(tilt), -Math.cos(az) * Math.cos(tilt)], fov, roll: (v.roll ?? .12) * sway(c.t, 5) * up },
+      items: [
+        { form: 'block', count: nx * nz, use: 1, flip: 1, G: { 0: [nx, nz, p, 1], 1: [0, .5 * m.slow, 0, 1], 2: [0, .16, 0, 0], 3: [0, 0, 0, 0], 4: [0, .05], 5: [m.cross * 4, (m.pitch - .5) * 4, 1.6, 4 * m.on], 6: [0, 0, 1, 0], 7: [0, lerp(.02, 1, smooth(.2, 3.5, c.b)), -6, 1], 8: [v.rise ?? .62, 1, v.depth ?? 6.4, 0] }, paint: WHITE, back: { kind: 'stripes', sv: 4, rim: -.25 } },
+        { form: 'sky', polar: true, around: 16, axis: [0, 1, 0], paint: { kind: 'stripes', rot: QUARTER } },
+      ],
+      window: { ...inner, rims: 0 },
+    };
+  },
+
   // A hall of columns, one row to every strong beat. A swelling climbs them as the beat lands
   columns(c) {
     const { m, v, T, u } = c, r = [v.bend ?? .7, 0], step = v.L ?? 3.6, L = step / c.n, nx = v.nx ?? 10, nz = 22, up = v.y ?? .2;
@@ -180,6 +194,10 @@ export const shots = {
     { e: [.3, 1], sings: .4, v: { wave: 2, wave2: 2, sides: BLACK, k: .5 } },
     { e: [.2, .8], sings: .5, v: { wave: 0, body: 0, bass: 0, steps: .8, steps2: -.8, rings: true, floors: 3.75, d: 7, h: 9, orbit: 1.4, go: 0, drop: 1.7 } },
     { e: [.5, 1], sings: .2, v: { drop: 7, wave: .8, rough: 2.6, spec: 1.6, d: 12, h: 8.5, aim: .5, orbit: 1.3, go: 1, floors: 1.5 } },
+  ],
+  pins: [
+    { e: [.3, 1], sings: .5, v: { of: 'orbs', its: { count: 5, big: 1.7, small: .8, ring: 3, d: 5.4 } } },
+    { e: [.4, 1], sings: .4, v: { of: 'torus', its: { a: .1, speed: .2 }, depth: 5.2, orbit: -1.1 } },
   ],
   columns: [
     { e: [.4, 1], sings: .4, v: { twist: .25, twist2: -.35 } },

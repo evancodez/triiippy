@@ -70,7 +70,7 @@ export function picture(scene, now) {
   layer(S, 40, F.a || F); if (F.b) layer(S, 48, F.b);
   put(56, F.b ? F.mix ?? 0 : 0, F.spread ?? .8, ...(F.from || [0, 0]));
   put(20, ...b.r); put(21, ...b.u); put(22, ...b.f);
-  const D = F.door; put(18, ...(D ? [...D.p, D.h, 0] : [0, 0, 1, 0])); put(19, D ? 1 : scene.through ? 2 : 0, D?.round ?? 0, D?.scale ?? 1);
+  const D = F.door; put(18, ...(D?.p ? [...D.p, D.h, 0] : [0, 0, 1, 0])); put(19, D ? (D.nest !== undefined ? 3 : 1) : scene.through ? 2 : 0, D?.round ?? 0, D?.scale ?? 1); put(13, D?.nest ?? -1);
   put(30, ...(scene.grow || [0, 0, 36, 0])); put(31, ...(scene.pull || [0, 0, 0, 0]));
   if (scene.ghost) { const g = scene.ghost; put(32, g.static ?? 1, g.picture ?? 0, (g.dot ?? 8) * (now.px || 1), g.dots ?? 90000); put(33, g.shape ?? 0, g.to ?? g.shape ?? 0, g.mix ?? 0, g.size ?? 1); put(34, ...(g.at || [0, 0, -4])); put(35, ...(g.spin || [0, 0, 0, 1])); }
   const pc = F.cam || cam, pt = Math.tan((pc.fov ?? 75) * Math.PI / 360);

@@ -16,6 +16,7 @@ out vec4 ink;
 // Another world, seen in one cell of the flat sheet
 float throughWindow(float c, vec2 q) {
   if (S[19].x < .5) return c;
+  if (S[19].x > 2.5) { vec3 n = nestDoor; return n.z < .5 ? c : mix(c, texture(tWindow, vec2(n.x, n.y * ASPECT) * S[19].z * .5 + .5).r, cover(1. - max(abs(n.x), abs(n.y)))); }
   if (S[19].x > 1.5) return textureLod(tWindow, q / vec2(ASPECT, 1.) * .5 + .5, 0.).r;
   vec2 w = (sheetAt - S[18].xy) / S[18].z;
   float d = 1. - mix(max(abs(w.x), abs(w.y)), length(w), S[19].y); w *= S[19].z;
@@ -32,14 +33,14 @@ float sky(vec3 v, float around, int o) {
   return paintAt(uv, f, P[o], P[o + 1], P[o + 2], P[o + 3]);
 }
 void main() {
-  uBig = (uForm == 7 ? 420. : 1100.) * S[5].w; float flat_ = taken(0.);
+  float flat_ = taken(0.);
   if (uForm == 0) {
     float d = 0.;
     if (flat_ < 1.) {
       d = sky(normalize(vW), X.x > .5 ? X.y : 0., 0) * X.z;
     }
     vec2 q = vUV;
-    if (flat_ > 0.) { if (S[5].z > .5) { vec4 h = uProjector * vec4(normalize(vW), 0.); q = h.xy / h.w * vec2(ASPECT, 1.); } uBig = 1e9; d = mix(d, flatPaint(q), flat_); }
+    if (flat_ > 0.) { if (S[5].z > .5) { vec4 h = uProjector * vec4(normalize(vW), 0.); q = h.xy / h.w * vec2(ASPECT, 1.); } d = mix(d, flatPaint(q), flat_); }
     float c = cover(d); if (S[5].x >= 1.) c = throughWindow(c, q);
     ink = vec4(c, 0., 0., 1.); return;
   }
@@ -59,7 +60,7 @@ void main() {
   float close = 1. / (1. + length(S[2].xyz - W) * .12), k = taken(close);
   vec2 q = vec2(0.);
   if (k > 0.) {
-    vec4 h = uProjector * vec4(W, 1.); q = h.xy / h.w * vec2(ASPECT, 1.); uBig = 1e9;
+    vec4 h = uProjector * vec4(W, 1.); q = h.xy / h.w * vec2(ASPECT, 1.);
     k *= mix(smoothstep(.1, 1.6, h.w), 1., smoothstep(.75, 1., S[5].x));                        // what's beside or behind the place it's painted from keeps its own pattern
     d = mix(d, flatPaint(q), k);
   }

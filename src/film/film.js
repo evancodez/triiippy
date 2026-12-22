@@ -33,9 +33,9 @@ export function filmOf(song, seed = 1) {
   }
   const holds = scenes.filter(s => s.world === 'hold'), held = w => { for (const s of holds) if (w > s.w0 && w < s.w1 + secs(1.3)) return w < s.w1 ? ease(clamp((w - s.w0) / (s.w1 - s.w0)) * 1.02) : 1 - ease((w - s.w1) / secs(1.3)); return 0; };
   // ---- places ----
-  const u = (s, w) => { const x = clamp((w - s.w0) / (s.w1 - s.w0)); return lerp(x, 1 - (1 - x) * (1 - x), .45); };
+  const u = (s, w) => { const x = clamp((w - s.in) / (s.w1 - s.in)); return lerp(x, 1 - (1 - x) * (1 - x), .45); };
   function place(s, w, t, m) {
-    const c = { t, w, w0: s.w0, u: u(s, w), b: w - s.w0, m, v: s.v || {}, e: s.e, n: plan.beatS < 1.2 ? 2 : 1, T: k => ease((w - s.turns[k]) / s.slow), r: k => s.r[k % 4], later: clock.now(t + .55), soon: clock.now(t + .28), ghostTurn: 0 };
+    const c = { t, w, w0: s.in, u: u(s, w), b: w - s.in, m, v: s.v || {}, e: s.e, n: plan.beatS < 1.2 ? 2 : 1, T: k => ease((w - s.turns[k]) / s.slow), r: k => s.r[k % 4], later: clock.now(t + .55), soon: clock.now(t + .28), ghostTurn: 0 };
     return worlds[s.world](c);
   }
   // the camera as it stands at beat W, seen from beat w: where a flat picture has to be painted from
@@ -83,10 +83,16 @@ export function filmOf(song, seed = 1) {
     } else if (s.world === 'flat' || s.world === 'hold') {
       let f = sheet(m), scene;
       if (s.dive && w > s.diveAt) {
-        const next = scenes[s.i + 1]; f = through(f, ease((w - s.diveAt) / (s.w1 - s.diveAt)) , m.aspect); scene = flatScene(f); next.dived = true;
-        const inner = shoot({ ...next, w0: s.diveAt }, m, { early: true }); inner.flat.k = 0; o.window = picture(inner, now);
+        const next = scenes[s.i + 1]; f = through(f, ease((w - s.diveAt) / (s.w1 - s.diveAt)) , m.aspect); scene = flatScene(f);
+        const inner = shoot(next, m, { early: true }); inner.flat.k = 0; o.window = picture(inner, now);
       }
       o.main = picture(scene || flatScene(f), now);
+    } else if (s.world === 'endless') {
+      // into the middle square, which holds the board, into its middle square, and so on, until the one that holds the next place
+      const next = scenes[s.i + 1], i = track.findIndex(q => q.name === 'nest' && q.w >= s.w0 - .01), d = secs(2), since = w - s.w0, x = clamp((since - d * .5) / (s.w1 - s.w0 - d * .5)), n = Math.max(1, Math.round((s.len - 2) / 4)), sc = 1.002, M = 5, z0 = .245 * M / m.aspect, total = n + Math.log(z0 * m.aspect * sc / .25) / Math.log(M);
+      const g = total * (x < .2 ? x * x / .4 : x > .8 ? .8 - (1 - x) * (1 - x) / .4 : x - .1) / .8, level = Math.min(n, Math.floor(g)), f = sheet(m), l = { x: .5, y: .5, turn: .35 * Math.sin(g * 1.3) * smooth(1, .75, x), zoom: z0 * M ** -(g - level), paint: { kind: 'nest', a: smooth(0, .9, since / d), b: M } };
+      const mix = ease(since / d), inner = shoot(next, m, { early: true }); inner.flat.k = 0; if (x > .4) o.window = picture(inner, now);
+      o.main = picture(flatScene({ ...f, a: mix < 1 ? lookAt(track[i - 1], w, m) : l, b: mix < 1 ? l : undefined, mix, spread: .6, from: [0, 0], door: o.window && mix >= 1 ? { nest: n - level, scale: sc } : undefined, voice: x > .8 ? undefined : f.voice, answer: x > .8 ? undefined : f.answer }), now);
     } else if (s.world === 'living') {
       const f = sheet(m), i = track.findIndex(q => q.name === 'living' && q.w >= s.w0 - .01), A = track[i - 1], B = track[i + 1], since = w - s.w0, left = s.w1 - w, d = secs(2.6), h = (s.w0 + s.w1) / 2;
       const alive = looks.living(), first = w < h, pull = first ? 1 - smooth(.1, 1, since / d) : -smooth(0, .8, 1 - left / d);
@@ -99,14 +105,15 @@ export function filmOf(song, seed = 1) {
       const f = sheet(m), c = { t, w, w0: s.w0, u: u(s, w), b: since, m, v: { shapes: [0, 1, 2, 1][Math.floor(s.r[0] * 4)] === 0 ? [0, 1] : s.r[0] > .6 ? [1, 2] : [2, 0], ...s.v }, T: k => ease((w - s.turns[k]) / (s.slow * 1.5)), ghostTurn: m.sung * 1.15, static: smooth(0, .4, near), showing: 1 - smooth(.35, 1, near) };
       o.window = picture(flatScene(f), now); o.main = picture({ ...worlds.ghost(c), flat: { k: 1, a: { paint: { kind: 'solid' } } } }, now);
     } else {
-      s.dived = !!scenes[s.i - 1]?.dive; o.main = picture(shoot(s, m), now);
+      const scene = shoot(s, m); if (scene.window) o.window = picture({ ...scene.window, flat: { k: 0 } }, now); o.main = picture(scene, now);
     }
     // colour: how far apart in time the three prints are. At nothing it's plain black and white, so it grows out of the picture and goes back into it
     let lag = 0; if (s?.colour && w < plan.out) lag = .15 * smooth(s.w0 + s.k0 * .5, s.w0 + s.k0 * 1.6, w) * (1 - smooth(s.w1 - s.k1 * 1.3, s.w1 - s.k1 * .3, w));
     const colour = look.colour === 'always' ? .13 : look.colour === 'never' ? 0 : lag; o.look = { colour: colour > .004, lag: colour, inks: palette, eyes: look.eyes || 0, deep: look.deep };
     return o;
   }
-  scenes.forEach((s, i) => { s.i = i; });
+  // a place you fly into was already going while you could only see it through its door
+  scenes.forEach((s, i) => { const b = scenes[i - 1]; s.i = i; s.dived = !!b?.dive || b?.world === 'endless'; s.in = b?.dive ? b.diveAt : s.dived ? b.w1 - secs(5) : s.w0; });
   return { song, clock, plan, frame, edge, seed };
 }
 
