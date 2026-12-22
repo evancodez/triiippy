@@ -6,7 +6,10 @@ import { GROW, LIVING } from './living.js';
 import { GHOST_DOTS, GHOST_FRAGMENT, GHOST_VERTEX } from './ghost.js';
 import { POST, FULL } from './post.js';
 
-const FRAGMENT = /* glsl */`#version 300 es
+// Two patterns are heavy, and only ever lie flat: the board that holds itself and the one that grows. A program that knows them is slower for everything
+// it draws, so there are two, and the one with them (ALL) is only used while they're on screen.
+const FRAGMENT = all => /* glsl */`#version 300 es
+${all ? '#define ALL' : ''}
 precision highp float; precision highp int; precision highp sampler2D;
 ${INK}
 ${INK_FRAGMENT}
@@ -16,7 +19,9 @@ out vec4 ink;
 // Another world, seen in one cell of the flat sheet
 float throughWindow(float c, vec2 q) {
   if (S[19].x < .5) return c;
+#ifdef ALL
   if (S[19].x > 2.5) { vec3 n = nestDoor; return n.z < .5 ? c : mix(c, texture(tWindow, vec2(n.x, n.y * ASPECT) * S[19].z * .5 + .5).r, cover(1. - max(abs(n.x), abs(n.y)))); }
+#endif
   if (S[19].x > 1.5) return textureLod(tWindow, q / vec2(ASPECT, 1.) * .5 + .5, 0.).r;
   vec2 w = (sheetAt - S[18].xy) / S[18].z;
   float d = 1. - mix(max(abs(w.x), abs(w.y)), length(w), S[19].y); w *= S[19].z;
@@ -87,7 +92,7 @@ export class Renderer {
     gl.getExtension('EXT_color_buffer_float'); gl.getExtension('OES_texture_float_linear');
     this.parallel = gl.getExtension('KHR_parallel_shader_compile');
     this.programs = {};
-    this.queue('mesh', SHAPES, FRAGMENT); this.queue('depth', SHAPES, `#version 300 es\nprecision mediump float; void main() {}`); this.queue('post', FULL, POST); this.queue('grow', FULL, GROW); this.queue('ghost', GHOST_VERTEX, GHOST_FRAGMENT); this.queue('copy', FULL, COPY);
+    this.queue('mesh', SHAPES, FRAGMENT(false)); this.queue('all', SHAPES, FRAGMENT(true)); this.queue('depth', SHAPES, `#version 300 es\nprecision mediump float; void main() {}`); this.queue('post', FULL, POST); this.queue('grow', FULL, GROW); this.queue('ghost', GHOST_VERTEX, GHOST_FRAGMENT); this.queue('copy', FULL, COPY);
     this.shared = new Float32Array(256);
     this.ubo = gl.createBuffer(); gl.bindBuffer(gl.UNIFORM_BUFFER, this.ubo); gl.bufferData(gl.UNIFORM_BUFFER, this.shared.byteLength, gl.DYNAMIC_DRAW); gl.bindBufferBase(gl.UNIFORM_BUFFER, 0, this.ubo);
     this.vao = gl.createVertexArray();
@@ -168,7 +173,7 @@ export class Renderer {
   share(S) { const gl = this.gl; gl.bindBuffer(gl.UNIFORM_BUFFER, this.ubo); gl.bufferSubData(gl.UNIFORM_BUFFER, 0, S); }
   // One picture, resolved into `into`. pic: { S, vp, projector, items: [{ form, grid, count, G, P, X, Y }], ghost }
   world(pic, into, seen = this.windowTex) {
-    const gl = this.gl, m = this.programs.mesh, small = into === this.smallFb, ms = small ? this.smallMs : this.ms, w = small ? this.smallW : this.w, h = small ? SMALL : this.h;
+    const gl = this.gl, m = [176, 177, 208, 209].some(i => pic.S[i] === KIND.living || pic.S[i] === KIND.nest) ? this.programs.all : this.programs.mesh, small = into === this.smallFb, ms = small ? this.smallMs : this.ms, w = small ? this.smallW : this.w, h = small ? SMALL : this.h;
     this.share(pic.S);
     gl.bindFramebuffer(gl.FRAMEBUFFER, ms); gl.viewport(0, 0, w, h);
     gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.depthMask(true); gl.disable(gl.CULL_FACE); gl.disable(gl.BLEND);

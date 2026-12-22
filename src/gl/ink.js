@@ -108,25 +108,26 @@ float cellular(int k, vec2 p, float a, float b, float duty) {
   return 0.;
 }
 
+#ifdef ALL
 // A check whose every square holds the whole check again (the black ones the other way round), and so on down, each m times finer.
 // Far down they're specks; coming closer they grow until they fill their half. grow is how far that has got at all.
 // The square in the middle of the middle of the middle, S[13].x levels down, holds a window (S[13].x < 0: none)
 vec3 nestDoor = vec3(0.);
 float nest(vec2 s, float f, float grow, float m) {
-  float D[6]; int n = 0; float amp = 1.; bool mid = true;
+  float amp = 1., way = 1., lo = -9., hi = 9.; bool mid = true;            // what the bigger squares make of a smaller one's distance: clamp(way * d, lo, hi)
   for (int j = 0; j < 6; j++) {
     float dj = both(tri(s.x), tri(s.y));
     vec2 c1 = floor(s) + .5, c2 = floor(s + .5), e1 = abs(s - c1), e2 = abs(s - c2), c = max(e1.x, e1.y) < max(e2.x, e2.y) ? c1 : c2;
     if (dj < 0.) { c1 = vec2(floor(s.x) + .5, floor(s.y + .5)); c2 = vec2(floor(s.x + .5), floor(s.y) + .5); e1 = abs(s - c1); e2 = abs(s - c2); c = max(e1.x, e1.y) < max(e2.x, e2.y) ? c1 : c2; }
     if (j > 0) dj += .25 * (1. - grow * smoothstep(-4.6, -.5, -log(f * HPX)));
-    D[n++] = dj * amp; mid = mid && all(lessThan(abs(c - .5), vec2(.1)));
-    if (mid && float(j) == S[13].x) { nestDoor = vec3((s - c) * 4., 1.); break; }
-    if (f * HPX > 90.) break;
+    mid = mid && all(lessThan(abs(c - .5), vec2(.1))); bool door = mid && float(j) == S[13].x; if (door) nestDoor = vec3((s - c) * 4., 1.);
+    if (door || f * HPX > 90. || j == 5) return clamp(way * dj * amp, lo, hi);
+    float a = abs(dj) * amp; if (dj < 0.) way = -way; if (way > 0.) hi = max(lo, min(hi, a)); else lo = min(hi, max(lo, -a));
     s = (s - c) * m + .5; f *= m; amp /= m;
   }
-  float v = D[n - 1]; for (int j = n - 2; j >= 0; j--) v = (D[j] < 0. ? -1. : 1.) * min(abs(D[j]), v);
-  return v;
+  return 0.;
 }
+#endif
 
 // kind, coordinates, periods per pixel along each, the paint's own knobs
 float patternOf(int k, vec2 uv, vec2 f, vec4 A2, float fine, float px, float duty) {
@@ -145,10 +146,10 @@ float patternOf(int k, vec2 uv, vec2 f, vec4 A2, float fine, float px, float dut
     float r = length(uv), seg = TAU / a, th = atan(uv.x, uv.y), e = a > 20. ? r : r * cos(mod(th + seg * .5, seg) - seg * .5);
     float z = log2(max(e, 1e-5)) * b; return line(z, max(f.x, f.y) * b * 1.4427 / max(r, 1e-5), fine, px);
   }
+#ifdef ALL
   if (k == 15) return nest(uv, max(f.x, f.y), a, b);
-  if (k == 8) {
-    return living(uv);
-  }
+  if (k == 8) return living(uv);
+#endif
   float px2 = px * (k == 4 ? 2.4 : k == 5 ? 1.5 : k == 7 ? 2.6 : k == 13 ? 2. : 1.3);
   vec2 s = split(max(f.x, f.y), fine, px2);
   float d = cellular(k, uv * s.x, a, b, duty);
@@ -188,7 +189,9 @@ vec2 sheetAt = vec2(0.);                                                  // whe
 float layer(int j, vec2 p, vec2 q) {
   int o = 40 + 8 * j; vec4 M = S[o];
   p = turn(M.z) * (p - vec2(S[o + 1].w, S[o + 2].w)) * M.w + M.xy; if (j == 0) sheetAt = p;
+#ifdef ALL
   if (S[o + 4].x == 8.) return living(q / vec2(ASPECT, 1.) * .5 + .5) + S[o + 4].w;   // the growing pattern lies on the screen, not on the sheet
+#endif
   vec2 uv = p, f = footprint(p); if (S[o + 1].z > .5) polar(p, S[o + 1], S[o + 2], uv, f);
   return paintAt(uv, f, S[o + 4], S[o + 5], S[o + 6], S[o + 7]);
 }
